@@ -2358,7 +2358,7 @@ function syncWorld2(dt, t) {
   const wk = S.wild.map(p => p[2]).join(); if (W2.wk !== wk) { W2.wild.forEach(g => g.removeFromParent()); W2.wild = S.wild.map(p => buildPet(p[2])); W2.wk = wk; }
   S.wild.forEach((p, i) => { const g = W2.wild[i]; g.visible = vis; g.position.set(p[0], Math.abs(Math.sin(t * 3 + i)) * .15, p[1]); g.rotation.y = t * .7 + i; });
   const pk = S.pets.join(); if (W2.pk !== pk) { (W2.mine || []).forEach(g => g.removeFromParent()); W2.mine = S.pets.map(buildPet); W2.pk = pk; }
-  (W2.mine || []).forEach((g, i) => { const a = t * .8 + i * 2.1 + G.yaw; const tx = S.px - Math.cos(G.yaw) * 2 + Math.cos(a) * 1.8, tz = S.pz - Math.sin(G.yaw) * 2 + Math.sin(a) * 1.8;
+  (W2.mine || []).forEach((g, i) => { const side = (i % 2 ? 1 : -1) * (2.8 + 1.2 * (i >> 1)), back = 5 + (i >> 1) * 1.5 + Math.sin(t * .7 + i) * .4, c = Math.cos(G.yaw), sn = Math.sin(G.yaw); const tx = S.px - c * back - sn * side, tz = S.pz - sn * back + c * side;
     g.visible = vis; g.position.x = lerp(g.position.x, tx, 1 - Math.exp(-4 * dt)); g.position.z = lerp(g.position.z, tz, 1 - Math.exp(-4 * dt)); g.position.y = S.pets[i] === 'kartal' ? 3 + Math.sin(t * 2) * .4 : Math.abs(Math.sin(t * 6)) * .1; g.children[g.children.length - 1].visible = false; });
   if (S.veh && !W2.veh) W2.veh = buildVeh(); if (W2.veh) { W2.veh.visible = vis && !!S.veh; if (S.veh) { W2.veh.position.set(S.veh.x, 0, S.veh.z); if (S.riding) W2.veh.rotation.y = -G.yaw; } }
 }
