@@ -297,6 +297,8 @@ _u("robot_savasci", "Robotik", "Savaşçı robot", "robot", 3, 130, "Robotlar +%
 _u("robot_sifaci", "Robotik", "Şifacı robot", "robot", 3, 130, "Robotlar çekirdeği iyileştirir")
 _u("robot_tasiyici", "Robotik", "Taşıyıcı robot", "robot", 3, 130, "Robotlar gündüz para taşır")
 _u("sarj", "Robotik", "Şarj istasyonu", "robot_hiz", 3, 150, "Robotlar çekirdek yakınında hızlı atar")
+_u("matkap_kule", "Maden", "Matkap kulesi", "zengin", 3, 140, "Gündüz kendiliğinden para ve demir üretir")
+_u("maden_arabasi", "Maden", "Maden arabası", "kazma", 3, 120, "Kazma hızı ve cevher taşıma +%15")
 _u("gemi_hangar", "Gemi", "Hangar", "gemi_atolye", 3, 228, "+1 savaş robotu")
 _u("ofke", "Yetenek", "Öfke", None, 5, 80, "Canın azken hasar artar")
 
@@ -1085,7 +1087,7 @@ class Sim:
         self.cave_mobs = [m for m in self.cave_mobs if m[2] > 0 or self.events.append(("mobdie", m[0], m[1])) or False]
         if best:
             self.mine_combo = min(1.0, self.mine_combo + dt * 0.35)
-            best[3] -= dt * (1 + 0.35 * self.lv["kazma"]) * (1 + self.mine_combo)
+            best[3] -= dt * (1 + 0.35 * self.lv["kazma"]) * (1 + 0.15 * self.lv["maden_arabasi"]) * (1 + self.mine_combo)
             self.events.append(("mine", best[0], best[1]))
             if best[3] <= 0: self.break_node(best)
 
@@ -1175,6 +1177,13 @@ class Sim:
             tx, tz = self.px + math.cos(self.yaw) * 16, self.pz + math.sin(self.yaw) * 16
             self.events.append(("grenade", self.px, self.pz, tx, tz))
             self.splash(tx, tz, 5, 70 * self.dmg_mult())
+            am = getattr(self, "ammo", 0)
+            if am:
+                for e in self.enemies:
+                    if e.hp > 0 and math.hypot(e.x - tx, e.z - tz) < 6:
+                        if am == 1: e.burn = 8; e.burn_t = 4.0
+                        elif am == 2: e.burn = 5; e.burn_t = 8.0
+                        else: e.slow_t = 5.0
         elif ab == 5 and self.lv["kubbe"] and self.cds[5] <= 0:
             self.cds[5] = 50; self.dome_t = 4 + 2 * self.lv["kubbe"]; self.events.append(("dome", self.dome_t))
         elif ab == 6 and self.lv["emp"] and self.cds[6] <= 0:
@@ -1490,6 +1499,9 @@ class Sim:
         L = self.lv
         if L["gemi_revir"] and self.php > 0 and self.loc == "yuzey" and math.hypot(self.px - BASE_X * .5, self.pz - BASE_Z * .5) < 16:
             self.php = min(self.pmax, self.php + 3.5 * L["gemi_revir"] * dt)
+        if L["matkap_kule"] and self.phase == "gun":
+            self.dr_t = getattr(self, "dr_t", 0.0) + dt
+            if self.dr_t >= 5: self.dr_t = 0.0; self.money += 12 * L["matkap_kule"] * (1 + 0.1 * self.wave); self.res["demir"] += L["matkap_kule"]
         if L["gemi_jen"] and self.phase == "gece": self.shield = min(100 * L["gemi_kalkan"] + 40, self.shield + 4 * L["gemi_jen"] * dt)
         if L["robot_sifaci"] and self.robots: self.core_hp = min(self.core_max, self.core_hp + 1.2 * L["robot_sifaci"] * len(self.robots) * dt)
         if L["robot_tasiyici"] and self.phase == "gun" and self.robots:
@@ -2300,8 +2312,8 @@ function applyEnv(env, eye, t, ctr) {
   scene.fog.color.copy(c3(env.fog)); scene.fog.density = env.fogDen;
   { const w = (typeof G !== 'undefined' && G.wx) || ''; if (w && !env.cave) { const tc = { kum: [.78, .6, .38], yagmur: [.35, .4, .45], kar: [.82, .87, .93] }[w]; scene.fog.color.lerp(new THREE.Color(...tc), .6); scene.fog.density *= w === 'kum' ? 3.2 : 1.8; }
     if (!window.__precip) { const n = 2500, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const m = new THREE.PointsMaterial({ size: .12, transparent: true, opacity: .7, depthWrite: false, color: 0xffffff }); const P = new THREE.Points(g, m); P.frustumCulled = false; scene.add(P); window.__precip = { P, n, t: 0 }; for (let i = 0; i < n; i++) { const a = g.attributes.position.array; a[i * 3] = (Math.random() - .5) * 60; a[i * 3 + 1] = Math.random() * 25; a[i * 3 + 2] = (Math.random() - .5) * 60; } }
-    const pr = window.__precip, P = pr.P; P.visible = !!w && !env.cave; if (P.visible) { const a = P.geometry.attributes.position.array, dt = Math.min(.1, (performance.now() - pr.t) / 1000 || .016); pr.t = performance.now(); const vy = w === 'yagmur' ? -30 : w === 'kar' ? -2.2 : -1, vx = w === 'kum' ? 22 : 0; P.material.color.set(w === 'kum' ? 0xd9b878 : w === 'yagmur' ? 0x9fb8d8 : 0xffffff); P.material.size = w === 'yagmur' ? .09 : w === 'kum' ? .16 : .18;
-      for (let i = 0; i < pr.n; i++) { a[i * 3 + 1] += vy * dt; a[i * 3] += vx * dt + (w === 'kar' ? Math.sin(pr.t * .001 + i) * .02 : 0); if (a[i * 3 + 1] < 0 || a[i * 3] > 30) { a[i * 3 + 1] = 22 + Math.random() * 3; a[i * 3] = (Math.random() - .5) * 60 - (w === 'kum' ? 30 : 0); a[i * 3 + 2] = (Math.random() - .5) * 60; } }
+    const pr = window.__precip, P = pr.P; const w2 = w || 'toz'; P.visible = !env.cave && (!!w || env.day > .3); if (P.visible) { const a = P.geometry.attributes.position.array, dt = Math.min(.1, (performance.now() - pr.t) / 1000 || .016); pr.t = performance.now(); const vy = w === 'yagmur' ? -30 : w === 'kar' ? -2.2 : w === 'kum' ? -1 : -.08, vx = w === 'kum' ? 22 : w2 === 'toz' ? 1.2 : 0; P.material.color.set(w === 'kum' ? 0xd9b878 : w === 'yagmur' ? 0x9fb8d8 : 0xffffff); P.material.size = w === 'yagmur' ? .09 : w === 'kum' ? .16 : w === 'kar' ? .18 : .07; P.material.opacity = w ? .7 : .35; if (!w) P.material.color.set(0xffe9c0);
+      for (let i = 0; i < pr.n; i++) { a[i * 3 + 1] += vy * dt; a[i * 3] += vx * dt + (w === 'kar' ? Math.sin(pr.t * .001 + i) * .02 : 0); if (a[i * 3 + 1] < 0 || a[i * 3] > 30) { a[i * 3 + 1] = w ? 22 + Math.random() * 3 : Math.random() * 8; a[i * 3] = (Math.random() - .5) * 60 - (w === 'kum' || !w ? 30 : 0); a[i * 3 + 2] = (Math.random() - .5) * 60; } }
       P.geometry.attributes.position.needsUpdate = true; P.position.set(eye.x - 0, 0, eye.z); } }
   { const d = (c) => { const L = (c.r + c.g + c.b) / 3; return c.lerp(new THREE.Color(L, L, L), .4); }; hemi.color.copy(d(c3(env.skyAmb))); hemi.groundColor.copy(d(c3(env.gndAmb))); } hemi.intensity = env.cave ? 4.2 : 3.2;
   const u = skyMat.uniforms;
@@ -3431,6 +3443,8 @@ function frame(now) {
   weaponRoot.visible = !title && !(G.tps && G.miku); if (!title) {
     const w = S.loc === 'maden' ? 'pick' : ['rifle', 'shot', 'laser', 'laser', 'shot', 'laser', 'laser', 'rifle'][S.weapon];
     for (const k in WP) if (WP[k].isGroup) WP[k].visible = k === w;
+    if (!window.__wt) { window.__wt = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); window.__wt.position.set(1.55, -.42, .5); weaponRoot.add(window.__wt); window.__wt2 = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .9, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); window.__wt2.rotation.z = Math.PI / 2; window.__wt2.position.set(1.7, -.5, .5); weaponRoot.add(window.__wt2); }
+    { const wc = { 5: 0xffa040, 6: 0x66ccff, 7: 0xaaf0ff }[S.weapon], am = { 1: 0xff7a2a, 2: 0x7dff6a, 3: 0x8fe6ff }[S.ammo || 0]; window.__wt.visible = S.loc !== 'maden' && !!(wc || am); window.__wt.material.color.set(am || wc || 0xffffff); window.__wt2.visible = S.loc !== 'maden' && S.weapon >= 5; if (S.weapon >= 5) window.__wt2.material.color.set(wc); window.__wt.parent.children; }
     const g = WP[w]; if (w === 'pick') { g.position.set(.8, -.75, .5); WP.pickH.rotation.z = -.5 + G.swing; WP.pickH.rotation.x = .2; } else g.position.set(1 - G.recoil * .1, -.5 + G.recoil * .02, .5);
     g.rotation.z = w === 'pick' ? 0 : G.recoil * .12;
     const bx = Math.sin(G.bob) * .015, by = Math.abs(Math.cos(G.bob)) * .012;
