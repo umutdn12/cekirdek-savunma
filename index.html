@@ -1936,6 +1936,10 @@ function humanoid(o) {
   P(T, 'sph', [0, hy, 0], [.3, .3, .3], body, { metal: .6 });
   P(T, 'box', [.13, hy + .01, 0], [.1, .07, .22], [0, 0, 0], { emi: acc });
   P(T, 'box', [-.02, hy + .17, 0], [.28, .04, .07], plate);
+  P(T, 'cyl', [0, torso + .03, 0], [.14, .1, .14], DARK, { metal: .7 }); P(T, 'box', [.02, torso * .08, 0], [.38, .07, tw + .08], DARK, { metal: .8 });
+  P(T, 'box', [.2, torso * .08, 0], [.05, .1, .12], STEEL, { metal: .9 }); P(T, 'cyl', [-.32, torso * .55, -tw * .22], [.1, .3, .1], [0, 0, 0], { emi: sc(acc, .6), cast: false }); P(T, 'cyl', [-.32, torso * .55, tw * .22], [.1, .3, .1], [0, 0, 0], { emi: sc(acc, .6), cast: false });
+  P(T, 'cone', [-.02, hy + .3, 0], [.08, .22, .08], acc ? sc(acc, .6) : plate, { metal: .6 });
+  for (const s of [1, -1]) P(T, 'cone', [0, torso * .98, s * (tw / 2 + .22)], [.1, .3, .1], plate, { metal: .8, rot: [s * 1.2, 0, 0] });
   const wp = o.weapon ?? 'rifle';
   for (const s of [1, -1]) {
     const sh = J(T, [0, torso * .93, s * (tw / 2 + .1)]); arms.push(sh);
