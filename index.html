@@ -215,7 +215,7 @@ _u("robot_hiz", "Robotik", "Robot atış hızı", "robot", 3, 133, "+%20 robot a
 _u("dron", "Robotik", "Savaş dronu", "robot_hasar", 3, 209, "+1 uçan dron")
 _u("mega_robot", "Robotik", "Dev robot", "robot_hiz", 2, 342, "Robotlar çok güçlenir")
 _u("taret", "Robotik", "Taret", "robot", 3, 100, "+1 taret")
-_u("zincir", "Silah", "Zincir yıldırım", "kanemici", 3, 130, "Öldürdüğün düşmandan yakındakine yıldırım sıçrar")
+_u("zincir_ol", "Silah", "Zincir yıldırım", "kanemici", 3, 130, "Öldürdüğün düşmandan yakındakine yıldırım sıçrar")
 _u("patlayici_olum", "Silah", "Patlayan ölümler", "kanemici", 3, 140, "Ölen düşman patlar, çevresine hasar verir")
 _u("ruh_emici", "Yetenek", "Ruh emici", "dash", 3, 120, "Her öldürme yetenek bekleme süresini kısaltır")
 _u("kalkan_olum", "Çekirdek", "Zafer kalkanı", "kalkan", 3, 130, "Her öldürme çekirdeğe kalkan ekler")
@@ -674,9 +674,9 @@ class Sim:
         if self.lv["kanemici"] and self.php > 0:
             self.php = min(self.pmax, self.php + 2 * self.lv["kanemici"])
         L = self.lv
-        if L["zincir"]:
+        if L["zincir_ol"]:
             o = self.nearest(e.x, e.z, 9, exclude=e)
-            if o: self.events.append(("arc", e.x, e.z, o.x, o.z)); self.hurt_enemy(o, 18 * L["zincir"] * (1 + 0.05 * self.wave), ignore_armor=True)
+            if o: self.events.append(("arc", e.x, e.z, o.x, o.z)); self.hurt_enemy(o, 18 * L["zincir_ol"] * (1 + 0.05 * self.wave), ignore_armor=True)
         if L["patlayici_olum"] and e.kind != "boss":
             self.splash(e.x, e.z, 3 + L["patlayici_olum"], 14 * L["patlayici_olum"] * (1 + 0.06 * self.wave), skip=e)
         if L["ruh_emici"]:
@@ -1150,14 +1150,31 @@ class Sim:
             self.timeslow = 4 + 2 * self.lv["zaman_uzun"] + self.lv["zaman"]
             self.events.append(("timeslow", self.timeslow))
 
+    def ray_block(self, yaw, rng, ox=None, oz=None):
+        """Mermi hattını kesen en yakın duvar (üs duvarı/kapı veya oyuncu duvarı) uzaklığı; yoksa rng."""
+        if self.loc != "yuzey": return rng
+        ox = self.px if ox is None else ox; oz = self.pz if oz is None else oz
+        c, s = math.cos(yaw), math.sin(yaw); best = rng
+        for w in self.bwalls + self.walls:
+            if w[2] <= 0: continue
+            rx, rz = w[0] - ox, w[1] - oz
+            t = rx * c + rz * s
+            if t <= 0.5 or t >= best + 1.3: continue
+            d = abs(-rx * s + rz * c)
+            if d < 1.3:
+                t -= math.sqrt(1.3 * 1.3 - d * d)
+                if 0.8 < t < best: best = t
+        return best
+
     def ray_hits(self, yaw, rng, width=0.3):
         c, s = math.cos(yaw), math.sin(yaw)
         hits = []
+        block = self.ray_block(yaw, rng)
         for e in self.enemies:
             if e.hp <= 0 or e.invisible: continue
             rx, rz = e.x - self.px, e.z - self.pz
             t = rx * c + rz * s
-            if 0 < t < rng and abs(-rx * s + rz * c) < e.r + width:
+            if 0 < t < min(rng, block) and abs(-rx * s + rz * c) < e.r + width:
                 hits.append((t, e))
         hits.sort(key=lambda h: h[0])
         return hits
@@ -1165,7 +1182,7 @@ class Sim:
     def shoot(self, yaw, base, rng=FIRE_RANGE, pellet=False, pierce=0):
         hits = self.ray_hits(yaw, rng)
         n = 1 + self.lv["delici"] + pierce
-        self.events.append(("shot", self.px, self.pz, yaw, hits[0][0] if hits else rng, pellet))
+        self.events.append(("shot", self.px, self.pz, yaw, hits[0][0] if hits else self.ray_block(yaw, rng), pellet))
         for i, (t, e) in enumerate(hits[:n]):
             d = base * (1 + 0.15 * self.lv["keskin"] * min(t / 30, 1.5))
             crit = self.rng.random() < 0.06 * self.lv["kritik"]
