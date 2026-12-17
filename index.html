@@ -2284,8 +2284,25 @@ const dyn = {};            // animasyonlu nesne referansları
   // ---- MADEN GİRİŞİ
   const me = J(surface, [-9, 0, 0]);
   P(me, 'oct', [0, .2, 0], [7.2, .4, 7.2], [.2, .2, .22]); P(me, 'oct', [0, .42, 0], [5.6, .1, 5.6], [.02, .02, .025]);
-  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; const g = J(me, [Math.cos(a) * 3.2, 0, Math.sin(a) * 3.2], [0, -a, 0]);
-    P(g, 'box', [0, .5, 0], [.5, 1, 1.5], [.25, .24, .22], { rough: .9, metal: 0 }); P(g, 'box', [.26, .8, 0], [.02, .18, 1.3], i % 2 ? YELLOW : BLACK, { emi: i % 2 ? sc(YELLOW, .3) : null }); }
+  // kaya tepe + tünel ağzı (açıklık +x'e bakar)
+  { const rk = mat([.2, .19, .17], { rough: .96, metal: 0, flat: true, nm: ['rock', 3, .8] }); let q = 7; const Rr = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+    for (let i = 0; i < 16; i++) { const a_ = (i / 16) * Math.PI - Math.PI / 2, rd = 5.5 + Rr() * 1.2, h = 4.5 + Rr() * 3.5, m = new THREE.Mesh(GEO.rock, rk); if (Math.abs(Math.sin(a_) * rd) < 3.4) continue;
+      m.position.set(-3.5 - Math.abs(Math.sin(a_)) * 2.5 + Math.cos(a_) * 0.6, h * .3, Math.sin(a_) * rd); m.scale.set(4 + Rr() * 2, h, 3.4 + Rr() * 2); m.rotation.y = Rr() * 6; m.castShadow = true; me.add(m); }
+    for (const [x, z, sc2] of [[-11, 0, 9], [-5.5, 4.6, 6], [-5.5, -4.6, 6], [-9, 0, 10]]) { const m = new THREE.Mesh(GEO.rock, rk); m.position.set(x, sc2 * .35, z); m.scale.set(sc2, sc2 * .8, sc2); m.rotation.y = x; m.castShadow = true; me.add(m); } }
+  P(me, 'box', [-1.2, 1.8, 0], [.3, 3.6, 3.6], [0, 0, 0], { cast: false });                                    // karanlık tünel
+  P(me, 'box', [-1.1, 1.8, 0], [.05, 3.2, 3.2], [0, 0, 0], { emi: [.02, .015, .01], cast: false });
+  const wood = [.26, .17, .09];
+  for (const sd of [1, -1]) { P(me, 'box', [0, 1.9, sd * 2.0], [.5, 3.8, .5], wood, { rough: .9, metal: 0 }); P(me, 'box', [0, 3.4, sd * 1.6], [.35, 1.3, .3], wood, { rot: [sd * .7, 0, 0], rough: .9, metal: 0 }); }
+  P(me, 'box', [0, 3.85, 0], [.6, .5, 4.7], wood, { rough: .9, metal: 0 });
+  for (let i = 1; i <= 2; i++) { const x = -1 - i * 1.5; for (const sd of [1, -1]) P(me, 'box', [x, 1.6, sd * 1.8], [.3, 3.2, .3], wood, { rough: .9, metal: 0 }); P(me, 'box', [x, 3.25, 0], [.3, .3, 3.9], wood, { rough: .9, metal: 0 }); }
+  // raylar + traversler + maden arabası
+  for (const sd of [1, -1]) P(me, 'box', [2.5, .5, sd * .6], [8, .09, .1], [.35, .36, .4], { metal: .9, rough: .4, cast: false });
+  for (let i = 0; i < 12; i++) P(me, 'box', [-1 + i * .62, .43, 0], [.16, .07, 1.7], wood, { rough: .9, metal: 0, cast: false });
+  { const cart = J(me, [3.4, 0, -1.2], [0, .25, 0]); P(cart, 'box', [0, .95, 0], [1.9, .8, 1.3], [.28, .12, .08], { metal: .5, rough: .7 }); P(cart, 'box', [0, 1.3, 0], [1.7, .04, 1.1], [.9, .6, .1], { emi: [.45, .3, .04], cast: false });
+    for (const [wx, wz] of [[.6, .7], [-.6, .7], [.6, -.7], [-.6, -.7]]) P(cart, 'cyl', [wx, .55, wz], [.38, .1, .38], [.1, .1, .12], { rot: [Math.PI / 2, 0, 0], metal: .8 }); }
+  for (const [x, z, r_] of [[1.8, 3.1, .2], [2.6, 3.6, .8], [1.4, -3.4, .5]]) { const c_ = J(me, [x, 0, z], [0, r_, 0]); P(c_, 'box', [0, .5, 0], [1, 1, 1], wood, { rough: .9, metal: 0 }); P(c_, 'box', [0, 1.1, 0], [.8, .8, .8], [.3, .2, .1], { rough: .9, metal: 0 }); }
+  P(me, 'cyl', [3, .55, 3.3], [.8, 1.1, .8], [.12, .16, .2], { metal: .7 }); P(me, 'cyl', [3, 1.1, 3.3], [.82, .05, .82], [.3, .3, .35], { metal: .8 });
+  for (let i = 0; i < 5; i++) dyn.lampStr = (dyn.lampStr || []).concat(P(me, 'sphlo', [-1.2 - i * 1.1, 3.1, 0], [.22, .22, .22], [0, 0, 0], { emi: [1, .62, .22], cast: false }));
   dyn.lamps = [];
   for (const s of [1, -1]) { P(me, 'box', [0, 2.1, s * 2.2], [.5, 4.2, .5], [.2, .15, .1], { rough: .9, metal: .1 }); dyn.lamps.push(P(me, 'sphlo', [.4, 3.6, s * 2.2], [.35, .35, .35], [0, 0, 0], { emi: ORANGE })); }
   P(me, 'box', [0, 4.2, 0], [.6, .5, 5.2], [.2, .15, .1]); dyn.sign = P(me, 'box', [.32, 4.2, 0], [.02, .3, 3.6], [0, 0, 0], { emi: YELLOW });
