@@ -1791,26 +1791,48 @@ function humanoid(o) {
   return { g, legs, arms, swing, T };
 }
 const TEAL = [.1, .78, .8], TEALD = [.05, .45, .5];
+let _mikuFace = null;
+function mikuFaceTex() {
+  if (_mikuFace) return _mikuFace; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#f6d5c4'; x.fillRect(0, 0, 256, 256);
+  x.fillStyle = 'rgba(255,120,130,.35)'; for (const sx of [58, 198]) { x.beginPath(); x.ellipse(sx, 170, 20, 10, 0, 0, 7); x.fill(); }          // yanak
+  for (const sx of [82, 174]) {   // büyük turkuaz gözler
+    x.fillStyle = '#fff'; x.beginPath(); x.ellipse(sx, 128, 27, 36, 0, 0, 7); x.fill();
+    const g = x.createLinearGradient(0, 92, 0, 164); g.addColorStop(0, '#0a5560'); g.addColorStop(.5, '#14b8c0'); g.addColorStop(1, '#8af4f0');
+    x.fillStyle = g; x.beginPath(); x.ellipse(sx, 132, 21, 31, 0, 0, 7); x.fill();
+    x.fillStyle = '#04262c'; x.beginPath(); x.ellipse(sx, 130, 10, 16, 0, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.beginPath(); x.ellipse(sx - 8, 114, 7, 9, 0, 0, 7); x.fill(); x.beginPath(); x.arc(sx + 9, 148, 4, 0, 7); x.fill();
+    x.strokeStyle = '#1a1a22'; x.lineWidth = 7; x.beginPath(); x.ellipse(sx, 128, 28, 37, 0, Math.PI * 1.05, Math.PI * 1.95); x.stroke();           // üst kirpik
+    x.lineWidth = 4; x.beginPath(); x.moveTo(sx - 26 * Math.sign(sx - 128), 112); x.lineTo(sx - 38 * Math.sign(sx - 128), 100); x.stroke();
+    x.strokeStyle = '#2a8a92'; x.lineWidth = 5; x.beginPath(); x.moveTo(sx - 28, 70); x.quadraticCurveTo(sx, 62, sx + 28, 72); x.stroke();   // kaş
+  }
+  x.strokeStyle = '#b4504e'; x.lineWidth = 5; x.beginPath(); x.moveTo(110, 200); x.quadraticCurveTo(128, 214, 146, 200); x.stroke();   // ağız
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (_mikuFace = t);
+}
 function mikuModel() {   // Hatsune Miku tarzı prosedürel karakter (kendi çizimim)
-  const SKIN = [.96, .82, .74], GREY = [.62, .66, .68], BLK = [.03, .03, .05];
+  const SKIN = [.96, .82, .74], GREY = [.62, .66, .68], BLK = [.03, .03, .05], TEALL = [.35, .9, .9];
   const m = humanoid({ body: GREY, plate: [.74, .78, .8], acc: [.3, 1, 1], weapon: 'rifle', swing: .6, tw: .5 }), T = m.T, torso = .62, hy = torso + .2; m.tails = [];
-  // kıyafet: gri üst, turkuaz kravat, siyah kol bantları, siyah etek, uyluk üstü çorap + bot
   P(T, 'box', [.17, torso * .78, 0], [.05, .3, .12], TEAL, { emi: sc(TEAL, .6) });
   P(T, 'cyl', [0, torso * .04, 0], [.56, .22, .72], BLK); P(T, 'cyl', [0, torso * .0, 0], [.6, .05, .76], TEAL, { emi: sc(TEAL, .5) });
   for (const l of m.legs) { P(l, 'cyl', [0, -.55, 0], [.2, .55, .2], BLK); P(l, 'cyl', [0, -.28, 0], [.22, .04, .22], TEAL, { emi: sc(TEAL, .5) }); }
   for (const a_ of m.arms) { P(a_, 'cyl', [0, -.2, 0], [.16, .28, .16], BLK); P(a_, 'cyl', [0, -.36, 0], [.17, .04, .17], TEAL, { emi: sc(TEAL, .5) }); P(a_, 'sph', [0, -.46, 0], [.12, .12, .12], SKIN); }
-  // kafa: ten rengi yüz, saç, kulaklık
+  // kafa + yüz dokusu
   P(T, 'sph', [.03, hy, 0], [.31, .31, .31], SKIN);
-  P(T, 'sph', [-.03, hy + .07, 0], [.4, .36, .4], TEAL, { emi: sc(TEAL, .1) });
-  P(T, 'box', [.2, hy + .12, 0], [.08, .16, .38], TEAL);                                          // kâkül
-  P(T, 'box', [.17, hy + .02, .09], [.05, .05, .05], BLK); P(T, 'box', [.17, hy + .02, -.09], [.05, .05, .05], BLK);   // gözler
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(.26, .26), new THREE.MeshBasicMaterial({ map: mikuFaceTex() }));
+  face.position.set(.03 + .15, hy - .005, 0); face.rotation.y = Math.PI / 2; T.add(face);
+  // saç: arka hacim, yan lüleler, kâkül
+  P(T, 'sph', [-.07, hy + .02, 0], [.4, .42, .4], TEAL, { emi: sc(TEAL, .12) });
+  P(T, 'sph', [.0, hy + .1, 0], [.38, .3, .4], TEAL, { emi: sc(TEAL, .12) });
   for (const sd of [1, -1]) {
-    P(T, 'cyl', [0, hy + .02, sd * .27], [.2, .08, .2], BLK, { rot: [Math.PI / 2, 0, 0] });         // kulaklık
-    const tj = J(T, [-.06, hy + .1, sd * .34]); m.tails.push(tj);
-    P(tj, 'sph', [0, 0, 0], [.14, .14, .14], BLK); P(tj, 'sph', [0, 0, 0], [.1, .1, .1], [.9, .2, .35]);   // toka
-    P(tj, 'cyl', [0, -.5, sd * .05], [.22, 1.0, .22], TEAL, { emi: sc(TEAL, .15) });
-    P(tj, 'cyl', [0, -1.3, sd * .09], [.2, .7, .2], TEAL, { emi: sc(TEAL, .15) });
-    P(tj, 'sph', [0, -1.7, sd * .1], [.18, .3, .18], TEALD);
+    P(T, 'box', [.17, hy + .13, sd * .09], [.05, .14, .17], TEAL); P(T, 'box', [.17, hy + .15, 0], [.05, .1, .1], TEALL);            // kâkül
+    P(T, 'cyl', [.07, hy - .08, sd * .17], [.07, .28, .07], TEAL);                                                              // yan lüle
+    P(T, 'cyl', [0, hy + .0, sd * .28], [.2, .08, .2], BLK, { rot: [Math.PI / 2, 0, 0] });                                     // kulaklık
+    const tj = J(T, [-.06, hy + .12, sd * .42]); m.tails.push(tj);
+    P(tj, 'sph', [0, 0, 0], [.16, .16, .16], BLK); P(tj, 'sph', [0, 0, sd * .08], [.1, .1, .1], [.9, .2, .35]);
+    P(tj, 'cyl', [0, -.4, sd * .05], [.22, .8, .22], TEAL, { emi: sc(TEAL, .15) });
+    P(tj, 'cyl', [0, -1.05, sd * .08], [.2, .6, .2], TEAL, { emi: sc(TEAL, .15) });
+    P(tj, 'cyl', [0, -1.55, sd * .1], [.15, .5, .15], TEALL, { emi: sc(TEAL, .2) });
+    P(tj, 'sph', [0, -1.85, sd * .1], [.12, .25, .12], TEALD);
   }
   return m;
 }
@@ -3066,7 +3088,7 @@ addEventListener('keydown', (e) => {
   if (k === 'Escape') { if (G.shop) closeShop(); else if (G.state === 'play') setPause(true); else if (G.state === 'pause') setPause(false); return; }
   if (k === 'F2') { setQuality((quality + 1) % 3); e.preventDefault(); return; }
   if (k === 'KeyF' && (G.state !== 'play' || G.shop)) { toggleFS(); return; }
-  if (k === 'KeyT' && G.miku) { G.tps = !G.tps; return; }
+  if (k === 'KeyT' && G.miku) { if (!G.tps) G.tps = true; else if (!G.front) G.front = true; else { G.tps = false; G.front = false; } return; }
   if (k === 'KeyM') { muted = !muted; applyVol(); return; }
   if (G.state !== 'play') return;
   if (G.shop) { if (cmdOpen && (k === 'KeyC' || k === 'KeyE')) closeCmd(); else if (k === 'KeyE' && !cmdOpen) closeShop(); return; }
@@ -3079,7 +3101,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 G.miku = !!localStorage.getItem('cs_miku'); G.tps = G.miku; let mikuSelf = null;
-function toggleMiku() { G.miku = !G.miku; localStorage.setItem('cs_miku', G.miku ? '1' : ''); G.tps = G.miku; if (mikuSelf) mikuSelf.g.visible = false; toast(G.miku ? '♪ Miku modu açıldı! (T: kamera)' : 'Miku modu kapandı', 4); if (G.miku) sfx('wave'); }
+function toggleMiku() { G.miku = !G.miku; localStorage.setItem('cs_miku', G.miku ? '1' : ''); G.tps = G.miku; if (mikuSelf) mikuSelf.g.visible = false; toast(G.miku ? '♪ Miku modu açıldı! (T: kamera: arka / ön / birinci şahıs)' : 'Miku modu kapandı', 4); if (G.miku) sfx('wave'); }
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 
@@ -3176,7 +3198,7 @@ function frame(now) {
     if (Math.hypot(G.px - S.px, G.pz - S.pz) > 5) { G.px = S.px; G.pz = S.pz; }
     eye = [G.px + rnd(-sh, sh), 1.7 + G.bobY + rnd(-sh, sh), G.pz + rnd(-sh, sh)]; G.eye = eye;
     const cp = Math.cos(G.pitch); look = [eye[0] + Math.cos(G.yaw) * cp, eye[1] + Math.sin(G.pitch), eye[2] + Math.sin(G.yaw) * cp];
-    if (G.tps && G.miku && S.php > 0) { const d = 4.2, lift = 1.1 + Math.max(0, -G.pitch) * 2; eye = [eye[0] - Math.cos(G.yaw) * cp * d - Math.sin(G.yaw) * .6, Math.max(.5, eye[1] - Math.sin(G.pitch) * d + lift * .5), eye[2] - Math.sin(G.yaw) * cp * d + Math.cos(G.yaw) * .6]; look = [G.px + Math.cos(G.yaw) * 6, 1.6 + Math.sin(G.pitch) * 6, G.pz + Math.sin(G.yaw) * 6]; }
+    if (G.tps && G.front && G.miku && S.php > 0) { const fd = G.frontD || 2.6; eye = [G.px + Math.cos(G.yaw) * fd, 1.75, G.pz + Math.sin(G.yaw) * fd]; look = [G.px, 1.62, G.pz]; } else if (G.tps && G.miku && S.php > 0) { const d = 4.2, lift = 1.1 + Math.max(0, -G.pitch) * 2; eye = [eye[0] - Math.cos(G.yaw) * cp * d - Math.sin(G.yaw) * .6, Math.max(.5, eye[1] - Math.sin(G.pitch) * d + lift * .5), eye[2] - Math.sin(G.yaw) * cp * d + Math.cos(G.yaw) * .6]; look = [G.px + Math.cos(G.yaw) * 6, 1.6 + Math.sin(G.pitch) * 6, G.pz + Math.sin(G.yaw) * 6]; }
   }
   camera.position.set(eye[0], eye[1], eye[2]); camera.fov = title ? 62 : 76; camera.updateProjectionMatrix(); camera.lookAt(look[0], look[1], look[2]);
   const env = makeEnv(S, G.t, title); G.env = env;
