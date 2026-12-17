@@ -2742,7 +2742,11 @@ function handleEvents(evs) {
     else if (k === 'wallhit') spark(ev[1], 1.2, ev[2], 1, [1, .8, .5], 3, .1, .2);
     else if (k === 'walldown') explosion(ev[1], ev[2], 2, [.6, .55, .5]);
     else if (k === 'spike') spark(ev[1], .4, ev[2], 6, [1, .5, .2], 5, .1, .3);
-    else if (k === 'buy') { spark(K.COMPUTER[0] - .4, 3, 0, 20, [.4, 1, .9], 5, .12, .8, 2); sfx('buy'); }
+    else if (k === 'buy') { const u = ev[1], br = K.upgrades[u] ? K.upgrades[u][0] : '', col = BR_COL[br] || [.4, 1, .9];
+      spark(K.COMPUTER[0] - .4, 3, 0, 20, [.4, 1, .9], 5, .12, .8, 2); sfx('buy'); setTimeout(() => sfx('wave'), 90);
+      FX.flash = Math.max(FX.flash, .45); FX.shake = Math.max(FX.shake, .25);
+      FX.rings.push({ x: S.px, y: .3, z: S.pz, r0: 1, r1: 9, life: .8, max: .8, c: col }); FX.rings.push({ x: S.px, y: .3, z: S.pz, r0: .5, r1: 14, life: 1.1, max: 1.1, c: [1, 1, 1] });
+      if (K.upgrades[u]) G.buyMsg = { t: 2.2, txt: '+ ' + K.upgrades[u][1] + (S.lv[u] ? '  Sv.' + S.lv[u] : ''), c: css(col) }; }
     else if (k === 'rocket_p') { spark(ev[1], 1, ev[2], 3, [1, .6, .2], 3, .08, .3); }
     else if (k === 'snipe' || k === 'rocket' || k === 'emp' || k === 'dome' || k === 'shiptop' || k === 'rockfall') { sfx(k === 'snipe' ? 'sniper' : k, ev[1], ev[2]); if (k === 'emp') FX.rings.push({ x: S.px, y: .3, z: S.pz, r0: 1, r1: 20, life: .6, max: .6, c: [.5, .8, 1] }); if (k === 'rockfall') FX.shake = Math.max(FX.shake, .5); }
     else if (k === 'travel') { G.warpT0 = G.t; FX.shake = .6; G.banner = ['YENİ DÜNYA', S.wname, 6, [.4, .8, 1]]; sfx('wave'); }
@@ -2951,6 +2955,8 @@ function drawHud() {
       hx.beginPath(); hx.moveTo(cxw + Math.cos(an) * r0, cyw + Math.sin(an) * r0); hx.lineTo(cxw + Math.cos(an) * r1, cyw + Math.sin(an) * r1); hx.stroke(); }
     if (u > 2.2 && u < 3.4) { hx.fillStyle = `rgba(255,255,255,${Math.sin((u - 2.2) / 1.2 * Math.PI) * .85})`; hx.fillRect(0, 0, W, H); }
     hx.globalAlpha = clamp(a * 1.5, 0, 1); T(u < 3 ? 'IŞIK HIZINA GEÇİLİYOR' : S.wname || '', cxw, H * .44, 34, '#dff4ff', { bold: true, align: 'center' }); hx.globalAlpha = 1; } }
+  if (G.buyMsg) { const m = G.buyMsg; m.t -= .016; if (m.t <= 0) G.buyMsg = null; else { const k = Math.min(1, (2.2 - m.t) / .18); hx.save(); hx.globalAlpha = clamp(m.t / .6, 0, 1); hx.translate(W / 2, H * .3 - (2.2 - m.t) * 14); hx.scale(1 + .25 * (1 - k), 1 + .25 * (1 - k));
+    T(m.txt, 0, 0, 34, m.c, { bold: true, align: 'center' }); hx.restore(); } }
   if (G.fade > 0) { hx.fillStyle = `rgba(0,0,0,${clamp(G.fade, 0, 1)})`; hx.fillRect(0, 0, W, H); }
 }
 
