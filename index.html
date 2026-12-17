@@ -78,8 +78,8 @@ def world_gen(w):
     """Dünya w için 4 düşman üssü konumu (çeyrek düzlemde, birbirinden uzak)."""
     r = random.Random(w * 7919 + 17); pts = []
     for _ in range(400):
-        a = math.radians(r.uniform(8, 82)); d = r.uniform(52, 104); p = (d * math.cos(a), d * math.sin(a))
-        if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 30 for q in pts): pts.append(p)
+        a = math.radians(r.uniform(8, 82)); d = r.uniform(80, 108); p = (d * math.cos(a), d * math.sin(a))
+        if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 36 for q in pts): pts.append(p)
         if len(pts) == 4: break
     return pts
 OUTPOST_RESPAWN = 5     # temizlenen üs her 5 dalgada bir daha güçlü döner
@@ -2955,6 +2955,8 @@ $('shopclose').onclick = closeShop; $('nightbtn').onclick = () => { pending.nigh
 
 // ===================== GİRDİ =====================
 function lockPointer() { try { let r; try { r = canvasEl.requestPointerLock({ unadjustedMovement: true }); } catch (e0) { r = canvasEl.requestPointerLock?.(); } if (r && r.catch) r.catch(() => { try { const r2 = canvasEl.requestPointerLock(); if (r2 && r2.catch) r2.catch(() => { dragLook = true; }); } catch (e2) { dragLook = true; } }); } catch (e) { dragLook = true; } }
+{ const relock = () => { if (G.state === 'play' && !G.shop && !locked && !dragLook && document.pointerLockElement !== canvasEl) lockPointer(); };
+  document.addEventListener('mousedown', relock, true); document.addEventListener('keydown', relock, true); document.addEventListener('mouseup', relock, true); }
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvasEl; if (!locked && G.state === 'play' && !G.shop && !dragLook) setPause(true); });
 document.addEventListener('pointerlockerror', () => { dragLook = true; });
 canvasEl.addEventListener('mousedown', (e) => { audioInit(); if (AC && AC.state === 'suspended') AC.resume(); if (G.state === 'play' && !G.shop) { if (!locked && !dragLook) lockPointer(); if (e.button === 0) mouseDown = true; } });
