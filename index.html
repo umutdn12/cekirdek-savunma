@@ -2177,7 +2177,7 @@ function makeEnv(S, t, title) {
   let horizon = lerp3([.025, .04, .09], [.66, .77, .9], day); horizon = lerp3(horizon, [1, .5, .25], clamp(tw * .7, 0, .7));
   const zenith = lerp3([.004, .008, .025], [.17, .36, .78], day);
   let fog = lerp3([.02, .03, .055], [.6, .72, .86], day); fog = lerp3(fog, [.85, .5, .35], clamp(tw * .5, 0, .5));
-  return { cave: false, sunDir: ld, moonDir: moon, sunCol: lcol, skyAmb, gndAmb, fog, fogDen: lerp(.0135, .0062, day) * .85, zenith, horizon,
+  return { cave: false, sunDir: ld, moonDir: moon, sunCol: lcol, skyAmb, gndAmb, fog, fogDen: lerp(.0135, .0042, day) * .85, zenith, horizon,
     sunTint: lerp3([1, .7, .4], [1, .9, .7], elev), day };
 }
 function applyEnv(env, eye, t, ctr) {
@@ -2772,6 +2772,9 @@ function setupComposer() {
     void main(){ vec2 c = vUv-0.5; float r2 = dot(c,c); vec2 ca = c*r2*0.01;
       vec3 col = vec3(texture2D(tDiffuse,vUv+ca).r, texture2D(tDiffuse,vUv).g, texture2D(tDiffuse,vUv-ca).b);
       col *= tint; col *= mix(0.55,1.0,smoothstep(0.95,0.25,length(c)*1.25));
+      { float L = dot(col, vec3(0.299,0.587,0.114)); col = mix(vec3(L), col, 1.22);                    // doygunluk
+        col = mix(col, col*col*(3.0-2.0*col), 0.38);                                                     // kontrast eğrisi
+        col += (vec3(-0.012,0.004,0.02))*(1.0-smoothstep(0.0,0.35,L)) + vec3(0.022,0.012,-0.012)*smoothstep(0.55,1.0,L); }  // gölge mavi, ışık sıcak
       col += vec3(0.7,0.04,0.02)*hurt*smoothstep(0.1,0.7,length(c)); col += flash;
       float g = fract(sin(dot(vUv*vec2(1283.0,731.0)+time,vec2(12.9898,78.233)))*43758.5453); col += (g-0.5)*0.022;
       gl_FragColor = vec4(col,1.0); }` });
