@@ -2090,7 +2090,7 @@ scene.add(sun); scene.add(sun.target);
 const coreLight = new THREE.PointLight(0x33ccff, 14, 70, 1.6); coreLight.position.set(0, 5, 0); scene.add(coreLight);
 const pcLight = new THREE.PointLight(0x44ffcc, 6, 16, 1.6); pcLight.position.set(8.5, 2.5, 0); scene.add(pcLight);
 const mineLight = new THREE.PointLight(0xff9933, 7, 18, 1.6); mineLight.position.set(-8.6, 3.6, 0); scene.add(mineLight);
-const lamp = new THREE.PointLight(0xffd199, 14, 26, 1.5); camera.add(lamp); lamp.position.set(0, .3, 0); lamp.visible = false;
+const lamp = new THREE.PointLight(0xffd199, 26, 34, 1.4); camera.add(lamp); lamp.position.set(0, .3, 0); lamp.visible = false;
 const flashLights = []; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffaa55, 0, 22, 1.6); scene.add(l); flashLights.push(l); }
 
 // ---- gökyüzü
@@ -2131,7 +2131,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), skyMat); sky.f
 // ---- ortam (gün/gece) — game.py make_env ile aynı
 function makeEnv(S, t, title) {
   if (S.loc === 'maden' && !title) return { cave: true, sunDir: [0, 1, 0], moonDir: [0, 1, 0], sunCol: [0, 0, 0], skyAmb: [.16, .14, .16], gndAmb: [.08, .065, .06],
-    fog: [.03, .026, .03], fogDen: .02, zenith: [0, 0, 0], horizon: [0, 0, 0], sunTint: [0, 0, 0], day: 0 };
+    fog: [.045, .038, .04], fogDen: .013, zenith: [0, 0, 0], horizon: [0, 0, 0], sunTint: [0, 0, 0], day: 0 };
   let day = 0, u = .5;
   if (!(S.phase === 'gece' || title)) { u = 1 - S.day_t / K.DAY_T; day = smooth(0, .2, u) * smooth(1, .8, u); }
   const ang = Math.PI * clamp(u, 0, 1);
@@ -2152,7 +2152,7 @@ function makeEnv(S, t, title) {
 function applyEnv(env, eye, t, ctr) {
   const c3 = a => new THREE.Color(a[0], a[1], a[2]);
   scene.fog.color.copy(c3(env.fog)); scene.fog.density = env.fogDen;
-  { const d = (c) => { const L = (c.r + c.g + c.b) / 3; return c.lerp(new THREE.Color(L, L, L), .4); }; hemi.color.copy(d(c3(env.skyAmb))); hemi.groundColor.copy(d(c3(env.gndAmb))); } hemi.intensity = env.cave ? 2.6 : 3.2;
+  { const d = (c) => { const L = (c.r + c.g + c.b) / 3; return c.lerp(new THREE.Color(L, L, L), .4); }; hemi.color.copy(d(c3(env.skyAmb))); hemi.groundColor.copy(d(c3(env.gndAmb))); } hemi.intensity = env.cave ? 4.2 : 3.2;
   const u = skyMat.uniforms;
   u.sunDir.value.set(...env.sunDir); u.moonDir.value.set(...env.moonDir); u.zenith.value.set(...env.zenith); u.horizon.value.set(...env.horizon);
   u.sunTint.value.set(...env.sunTint); u.daylight.value = env.day; u.time.value = t; u.fogCol.value.set(...env.fog); u.cave.value = env.cave ? 1 : 0;
@@ -2317,7 +2317,7 @@ const dyn = {};            // animasyonlu nesne referansları
 (function buildCave() {
   const cv = new THREE.Group(); cv.scale.set(2.25, 1, 2.25); cave.add(cv);
   const rt = rockTex([.2, .15, .11]); rt.repeat.set(14, 14);
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({ map: rt, bumpMap: rt, bumpScale: 2, roughness: .9, metalness: 0 }));
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({ map: rt, normalMap: nTex('gravel', 30, 30), normalScale: new THREE.Vector2(1.4, 1.4), roughness: .85, metalness: 0 }));
   fl.rotation.x = -Math.PI / 2; fl.receiveShadow = false; cv.add(fl);
   const R = (() => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
   const rm = new THREE.MeshStandardMaterial({ map: rt, roughness: 1, metalness: 0, flatShading: true });
