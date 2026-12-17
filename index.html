@@ -131,7 +131,8 @@ WALL_R = 1.6
 MAX_WALLS = 10
 MAX_TRAPS = 10
 RES_NAMES = {"demir": "Demir", "kristal": "Kristal", "hucre": "Enerji hücresi"}   # "altin" cevheri doğrudan para verir
-WEAPONS = ["Tüfek", "Pompalı", "Lazer", "Keskin nişancı", "Roketatar"]
+WEAPONS = ["Tüfek", "Pompalı", "Lazer", "Keskin nişancı", "Roketatar", "Balista", "Ark tüfeği", "Dondurucu"]
+AMMO = ["normal", "alev", "zehir", "buz"]
 PETS = {"kurt": "Kurt: +%12 hasar, yakındakileri ısırır", "tilki": "Tilki: +%10 hız, +%20 ganimet şansı",
         "kartal": "Kartal: düşmanlara havadan ateş eder", "kaplumbaga": "Kaplumbağa: çekirdeği ve seni yavaş yavaş iyileştirir"}
 DIFFS = {"kolay": (0.8, 1.25), "normal": (1.0, 1.0), "zor": (1.3, 0.9), "kabus": (1.7, 0.8)}   # (düşman can çarpanı, ödül çarpanı)
@@ -285,6 +286,17 @@ _u("gemi_kalkan", "Gemi", "Gemi kalkanı", "gemi_zirh", 3, 110, "Gece başında 
 _u("gemi_motor", "Gemi", "Sıçrama motoru", "gemi_zirh", 3, 120, "Yeni dünyada para ve cevher ödülü")
 _u("gemi_reaktor", "Gemi", "Reaktör", "gemi_kalkan", 3, 130, "Çekirdek canı ve gemi topları hızlanır")
 _u("gemi_atolye", "Gemi", "Atölye", None, 3, 90, "Üretim maliyeti -%20")
+_u("gemi_revir", "Gemi", "Revir odası", "gemi_zirh", 3, 120, "Gemi yakınında canın hızla dolar")
+_u("gemi_depo", "Gemi", "Silah deposu", "gemi_atolye", 3, 130, "+%8 oyuncu hasarı")
+_u("gemi_lab", "Gemi", "Laboratuvar", "gemi_atolye", 3, 130, "Öldürme ödülü +%6")
+_u("gemi_jen", "Gemi", "Kalkan jeneratörü", "gemi_kalkan", 3, 150, "Kalkan kendiliğinden dolar")
+_u("tesla", "Robotik", "Tesla kulesi", "taret", 3, 140, "Çekirdek çevresinde yıldırım atar")
+_u("alev_taret", "Robotik", "Alev kulesi", "taret", 3, 140, "Yakındaki düşmanları yakar")
+_u("fuze_taret", "Robotik", "Füze kulesi", "taret_hasar", 3, 160, "Uzaktaki düşmanlara füze atar")
+_u("robot_savasci", "Robotik", "Savaşçı robot", "robot", 3, 130, "Robotlar +%30 hasar")
+_u("robot_sifaci", "Robotik", "Şifacı robot", "robot", 3, 130, "Robotlar çekirdeği iyileştirir")
+_u("robot_tasiyici", "Robotik", "Taşıyıcı robot", "robot", 3, 130, "Robotlar gündüz para taşır")
+_u("sarj", "Robotik", "Şarj istasyonu", "robot_hiz", 3, 150, "Robotlar çekirdek yakınında hızlı atar")
 _u("gemi_hangar", "Gemi", "Hangar", "gemi_atolye", 3, 228, "+1 savaş robotu")
 _u("ofke", "Yetenek", "Öfke", None, 5, 80, "Canın azken hasar artar")
 
@@ -546,7 +558,8 @@ class Sim:
     def check_ach(self):
         c = {"ilk_kan": self.kills >= 1, "avci100": self.kills >= 100, "boss_avci": self.stats["boss"] >= 1,
              "baskinci": getattr(self, "raids", 0) >= 1, "usta_madenci": self.mined >= 60, "gece10": self.wave >= 10,
-             "zengin": self.total_money >= 5000, "kasif": self.chests_opened >= 3, "evcil": len(self.pets) >= 1, "mimar": self.total_upgrades() >= 20}
+             "zengin": self.total_money >= 5000, "kasif": self.chests_opened >= 3, "evcil": len(self.pets) >= 1, "mimar": self.total_upgrades() >= 20,
+             "seri10": getattr(self, "best_combo", 0) >= 10, "seri40": getattr(self, "best_combo", 0) >= 40, "avci500": self.kills >= 500, "gece20": self.wave >= 20, "balista": self.wave >= 3 and self.weapon == 5, "tufan": self.wave >= 6 and self.weapon == 6}
         for k, ok in c.items():
             if ok and k not in self.ach: self.ach.add(k); self.events.append(("ach", k))
 
@@ -618,7 +631,7 @@ class Sim:
         return True
 
     def dmg_mult(self):
-        m = (1 + 0.25 * self.lv["hasar"]) * (1.5 if self.buff_t > 0 else 1.0) * (1 + self.card_dmg) * (1.12 if "kurt" in self.pets else 1.0)
+        m = (1 + 0.25 * self.lv["hasar"] + 0.08 * self.lv["gemi_depo"]) * (1.5 if self.buff_t > 0 else 1.0) * (1 + self.card_dmg) * (1.12 if "kurt" in self.pets else 1.0)
         if self.lv["ofke"] and self.php < self.pmax * 0.5: m *= 1 + 0.1 * self.lv["ofke"] * 2
         return m
     def player_speed(self): return BASE_SPEED * (1 + 0.1 * self.lv["hiz"] + self.card_spd + (0.1 if "tilki" in self.pets else 0.0)) * ((1.9 + 0.2 * self.lv["arac"]) if self.riding else 1.0)
@@ -641,6 +654,10 @@ class Sim:
         if e.hp <= 0: self.kill(e)
 
     def kill(self, e, reward=True):
+        t = getattr(self, "t_now", 0.0)
+        self.combo = getattr(self, "combo", 0) + 1 if t - getattr(self, "combo_t", -9) < 3.0 else 1
+        self.combo_t = t; self.best_combo = max(getattr(self, "best_combo", 0), self.combo)
+        if self.combo in (5, 10, 20, 40): self.events.append(("combo", self.combo)); self.money += 10 * self.combo
         e.hp = 0
         if e.kind == "uretec" and e.guard >= 0: self.outpost_cleared(e); return
         f = FACTION.get(e.kind) or (self.outposts[e.guard]["fac"] if 0 <= e.guard < len(self.outposts) else None)
@@ -658,7 +675,7 @@ class Sim:
         if self.mod == "kanay": mult *= 2.0
         self.q_add("kill", 1)
         if self.lv["sans"] and self.rng.random() < 0.08 * self.lv["sans"]: mult *= 2
-        mult *= DIFFS[self.diff][1]
+        mult *= DIFFS[self.diff][1] * (1 + 0.06 * self.lv["gemi_lab"])
         if e.elite and self.rng.random() < 0.6: self.res["hucre"] += 1; self.events.append(("loot", "hucre", 1, e.x, e.z))
         self.money += e.reward * mult; self.total_money += e.reward * mult
         self.score += int(e.reward); self.kills += 1
@@ -927,7 +944,8 @@ class Sim:
             c, sn = math.cos(self.yaw), math.sin(self.yaw)
             self.px += (c * f - sn * s) * sp
             self.pz += (sn * f + c * s) * sp
-            if a.weapon in (0, 1, 2) or (a.weapon == 3 and self.lv["keskin_tufek"]) or (a.weapon == 4 and self.lv["roketatar"]): self.weapon = a.weapon
+            if a.weapon in (0, 1, 2) or (a.weapon == 3 and self.lv["keskin_tufek"]) or (a.weapon == 4 and self.lv["roketatar"]) or (a.weapon == 5 and self.wave >= 3) or (a.weapon == 6 and self.wave >= 6) or (a.weapon == 7 and self.wave >= 9): self.weapon = a.weapon
+            if a.ability == 9: self.ammo = (getattr(self, "ammo", 0) + 1) % 4; self.events.append(("ammo", self.ammo)); a.ability = 0
             if a.order in ORDERS: self.order = a.order
             self.fire_cd -= dt
             if self.loc == "maden":
@@ -938,7 +956,22 @@ class Sim:
                     if self.weapon == 2: self.laser(dt)
                     elif self.fire_cd <= 0:
                         rate = 1 + 0.15 * self.lv["atis"] + 0.1 * self.lv["sarjor"]
-                        if self.weapon == 3:
+                        if self.weapon == 5:
+                            self.fire_cd = 1.8 / rate; self.shoot(self.yaw, 130 * self.dmg_mult(), 120, pierce=5)
+                            self.events.append(("recoil", 4))
+                        elif self.weapon == 6:
+                            self.fire_cd = 0.5 / rate; self.shoot(self.yaw, 9 * self.dmg_mult(), 30)
+                            e0 = self.nearest(self.px + math.cos(self.yaw) * 12, self.pz + math.sin(self.yaw) * 12, 14)
+                            if e0:
+                                self.events.append(("arc", self.px, self.pz, e0.x, e0.z)); self.hurt_enemy(e0, 14 * self.dmg_mult(), ignore_armor=True)
+                                o = self.nearest(e0.x, e0.z, 8, exclude=e0)
+                                if o: self.events.append(("arc", e0.x, e0.z, o.x, o.z)); self.hurt_enemy(o, 8 * self.dmg_mult(), ignore_armor=True)
+                        elif self.weapon == 7:
+                            self.fire_cd = 0.22 / rate
+                            for t, e in self.ray_hits(self.yaw, 14, 1.2)[:6]:
+                                self.hurt_enemy(e, 4 * self.dmg_mult()); e.slow_t = 2.5
+                            self.events.append(("shot", self.px, self.pz, self.yaw, 14, True))
+                        elif self.weapon == 3:
                             self.fire_cd = 1.1 / rate
                             self.shoot(self.yaw, 70 * self.dmg_mult(), 110, pierce=2)
                             self.events.append(("recoil", 3))
@@ -992,18 +1025,21 @@ class Sim:
             r = self.rng.random()
             t = "hucre" if r < 0.06 + det else "kristal" if r < 0.36 + det else "demir"
             if self.rng.random() < 0.05 + 0.04 * self.lv["derin_damar"] + 0.06 * (d_ - 1): t = "altin"
-            hp = {"demir": 2.5, "kristal": 4.0, "hucre": 6.0, "altin": 5.0}[t] * (1 + 0.25 * (d_ - 1))
+            if d_ >= 2 and self.rng.random() < 0.05 * (d_ - 1): t = "plazma" if d_ == 2 or self.rng.random() < 0.5 else "void"
+            hp = {"demir": 2.5, "kristal": 4.0, "hucre": 6.0, "altin": 5.0, "plazma": 7.0, "void": 9.0}[t] * (1 + 0.25 * (d_ - 1))
             self.nodes.append([x, z, t, hp, hp])
         self.miners = [[0.0, 46.0, None] for _ in range(self.lv["madenci"])]
 
     def mine_yield(self, t):
-        n = {"demir": 3, "kristal": 2, "hucre": 1, "altin": 1}[t]
+        n = {"demir": 3, "kristal": 2, "hucre": 1, "altin": 1, "plazma": 2, "void": 3}[t]
         return n + (0 if t in ("hucre", "altin") else self.lv["zengin"])
 
     def break_node(self, nd):
         n = self.mine_yield(nd[2])
         if nd[2] == "altin":
             m = (45 + 8 * self.wave) * n; self.money += m; self.total_money += m; n = int(m)
+        elif nd[2] == "plazma": self.res["hucre"] += 2; self.res["kristal"] += 2
+        elif nd[2] == "void": self.res["hucre"] += 3; self.res["kristal"] += 3; self.res["demir"] += 4
         else: self.res[nd[2]] += n
         self.mined += 1 if nd[2] == "altin" else n
         if self.lv["patlayici_kazma"]:
@@ -1207,7 +1243,10 @@ class Sim:
         if e.hp <= 0: return
         if self.lv["infaz"] and e.kind != "boss" and e.hp < e.max_hp * 0.06 * self.lv["infaz"]:
             self.kill(e); return
-        if self.lv["yanici"]: e.burn = 4 * self.lv["yanici"]; e.burn_t = 3.0
+        am = getattr(self, "ammo", 0)
+        if am == 1 or self.lv["yanici"]: e.burn = max(4 * self.lv["yanici"], 5 if am == 1 else 0); e.burn_t = 3.0
+        if am == 2: e.burn = max(getattr(e, "burn", 0), 3); e.burn_t = 6.0
+        if am == 3: e.slow_t = 3.0
         if self.lv["buz"]: e.slow_t = 2.0
         if first and self.lv["patlayici"]:
             self.splash(e.x, e.z, 2 + self.lv["patlayici"], d * 0.4, skip=e)
@@ -1217,7 +1256,6 @@ class Sim:
         self.events.append(("beam", self.px, self.pz, self.yaw, hits[0][0] if hits else 45))
         for e in [h[1] for h in hits][:1 + self.lv["delici"] + 2]:
             self.hurt_enemy(e, 60 * (1 + 0.3 * self.lv["lazer_guc"]) * self.dmg_mult() * dt, quiet=True)
-            if self.lv["yanici"]: e.burn = 4 * self.lv["yanici"]; e.burn_t = 3.0
             if self.lv["buz"]: e.slow_t = 1.0
 
     def nearest(self, x, z, rng, exclude=None):
@@ -1450,6 +1488,29 @@ class Sim:
 
     def repair_step(self, dt):
         L = self.lv
+        if L["gemi_revir"] and self.php > 0 and self.loc == "yuzey" and math.hypot(self.px - BASE_X * .5, self.pz - BASE_Z * .5) < 16:
+            self.php = min(self.pmax, self.php + 3.5 * L["gemi_revir"] * dt)
+        if L["gemi_jen"] and self.phase == "gece": self.shield = min(100 * L["gemi_kalkan"] + 40, self.shield + 4 * L["gemi_jen"] * dt)
+        if L["robot_sifaci"] and self.robots: self.core_hp = min(self.core_max, self.core_hp + 1.2 * L["robot_sifaci"] * len(self.robots) * dt)
+        if L["robot_tasiyici"] and self.phase == "gun" and self.robots:
+            m = 0.5 * L["robot_tasiyici"] * len(self.robots) * dt * (1 + 0.2 * self.wave); self.money += m; self.total_money += m
+        if self.phase == "gece" and self.loc == "yuzey" and self.mod != "karanlik":
+            self.xt = getattr(self, "xt", [0.0, 0.0, 0.0]); self.xt = [v - dt for v in self.xt]; w = 1 + 0.3 * L["taret_hasar"]
+            if L["tesla"] and self.xt[0] <= 0:
+                self.xt[0] = 1.6
+                p = None
+                for e in [e for e in self.enemies if e.hp > 0 and math.hypot(e.x, e.z) < 20][:3]:
+                    self.events.append(("arc", p[0] if p else 0, p[1] if p else 0, e.x, e.z)); p = (e.x, e.z)
+                    self.hurt_enemy(e, 12 * L["tesla"] * w, ignore_armor=True)
+            if L["alev_taret"] and self.xt[1] <= 0:
+                self.xt[1] = 0.5
+                for e in self.enemies:
+                    if e.hp > 0 and math.hypot(e.x, e.z) < 12: self.hurt_enemy(e, 3 * L["alev_taret"] * w, quiet=True); e.burn = 4 * L["alev_taret"]; e.burn_t = 3.0
+            if L["fuze_taret"] and self.xt[2] <= 0:
+                e = self.nearest(0, 0, 45)
+                if e:
+                    self.xt[2] = 4.0; self.events.append(("rocket_p", 0, 0, e.x, e.z)); self.splash(e.x, e.z, 4, 60 * L["fuze_taret"] * w)
+
         if L["tamirci"] and self.mod != "karanlik" and self.phase == "gece":
             r = 0.012 * L["tamirci"] * (1 + 0.5 * L["tamirci_hiz"]) * self.core_max * dt
             self.core_hp = min(self.core_max, self.core_hp + r)
@@ -1457,6 +1518,11 @@ class Sim:
                 for w in self.walls: w[2] = min(250.0 + 40 * self.wave, w[2] + 6 * L["tamirci_hiz"] * dt)
 
     def weather_step(self, dt):
+        self.t_now = getattr(self, "t_now", 0.0) + dt
+        w = ("kum", "yagmur", "kar")[(self.wave // 3) % 3] if self.wave % 3 == 1 and self.wave > 3 else ""
+        if w != getattr(self, "wx", ""): self.wx = w; self.events.append(("weather", w))
+        if w == "kar":
+            for e in self.enemies: e.slow_t = max(getattr(e, "slow_t", 0), 0.3)
         """Gece hava olayları: meteor yağmuru (dalga%4==2) ve elektrik fırtınası (dalga%4==0). Dost-düşman ayrımı yok: düşmanlara hasar verir."""
         if self.phase != "gece" or self.loc != "yuzey" or self.wave < 2: return
         kind = "meteor" if self.wave % 4 == 2 else "firtina" if self.wave % 4 == 0 else ""
@@ -1494,7 +1560,8 @@ class Sim:
         while len(self.drones) < L["dron"]: self.drones.append([0.0, 0.0, 0.0])
         mega = 1 + 0.4 * L["mega_robot"]
         rd = 2.5 * (1 + 0.18 * L["robot_hasar"]) * mega * (1 + min(0.25 * L["robot_exp"], self.kills * 0.002 * L["robot_exp"]))
-        ri = 1.1 / (1 + 0.12 * L["robot_hiz"])
+        ri = 1.1 / (1 + 0.12 * L["robot_hiz"] + 0.25 * L["sarj"])
+        rd *= 1 + 0.3 * L["robot_savasci"]
         for i, r in enumerate(self.robots):
             if self.order == "saldir": e = self.nearest(r[0], r[1], 200)
             elif self.order == "kaz": e = None
@@ -1618,7 +1685,7 @@ def static():
         "upgrades": {k: list(v) for k, v in S.UPGRADES.items()},
         "branches": S.BRANCHES, "mods": S.MODS, "pets": S.PETS, "cards": S.CARDS, "facs": S.FACS, "orders": S.ORDERS, "diffs": list(S.DIFFS),
         "ach": {"ilk_kan": "İlk kan", "avci100": "100 düşman avı", "boss_avci": "Dev avcısı", "baskinci": "Baskıncı", "usta_madenci": "Usta madenci", "gece10": "10. geceye ulaş",
-                "zengin": "5000 para kazan", "kasif": "3 sandık aç", "mimar": "20 yükseltme", "evcil": "İlk evcil dostun"}, "res_names": S.RES_NAMES, "weapons": S.WEAPONS,
+                "zengin": "5000 para kazan", "kasif": "3 sandık aç", "mimar": "20 yükseltme", "evcil": "İlk evcil dostun", "seri10": "10'lu seri", "seri40": "40'lı seri", "avci500": "500 düşman avı", "gece20": "20. geceye ulaş", "balista": "Balista kullan", "tufan": "Ark tüfeği kullan"}, "res_names": S.RES_NAMES, "weapons": S.WEAPONS,
         "c": {"DAY_T": S.DAY_T, "COMPUTER": list(S.COMPUTER_POS), "MINE_ENTRANCE": list(S.MINE_ENTRANCE),
               "MINE_START": list(S.MINE_START), "SHAFT": list(S.SHAFT), "USE_DIST": S.USE_DIST, "ARENA": S.ARENA, "MINE_HALF": S.MINE_HALF,
               "DT": S.DT, "FIRE_RANGE": S.FIRE_RANGE, "BASE_X": S.BASE_X, "BASE_Z": S.BASE_Z, "MAP_MIN": S.MAP_MIN, "GATES": [list(g) for g in S.GATES], "ARENA": S.ARENA,
@@ -1654,7 +1721,7 @@ def snap():
          "total_money": g.total_money, "tp": [list(p) for p in g.turret_positions()], "respawn": g.respawn,
          "timeslow": g.timeslow, "mod": g.mod, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "mobs": [[m[0], m[1], m[2]] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "combo": g.mine_combo, "world": g.world, "depth": g.mine_depth, "wname": S.WORLDS[g.world % len(S.WORLDS)],
          "out": [[o["x"], o["z"], o["lvl"], 1 if o["alive"] else 0, o["fac"]] for o in g.outposts], "chests": [list(c) for c in g.chests], "wild": [list(p) for p in g.wild_pets], "pets": g.pets,
-         "bw": [[w[0], w[1], w[2], w[3], 1 if w[4] else 0] for w in g.bwalls], "quests": g.quests, "ach": sorted(g.ach), "cards": g.cards, "fs": g.fs, "merchant": g.merchant,
+         "bw": [[w[0], w[1], w[2], w[3], 1 if w[4] else 0] for w in g.bwalls], "quests": g.quests, "ach": sorted(g.ach), "combo": getattr(g, "combo", 0), "bestc": getattr(g, "best_combo", 0), "ammo": getattr(g, "ammo", 0), "kills": g.kills, "wx": getattr(g, "wx", ""), "cards": g.cards, "fs": g.fs, "merchant": g.merchant,
          "g": ([g.guest["px"], g.guest["pz"], g.guest["yaw"], g.guest["php"], g.guest["weapon"], g.guest["loc"]] if getattr(g, "guest", None) else None), "elite": [id(e) for e in g.enemies if e.elite], "stun": [id(e) for e in g.enemies if e.stun_t > 0], "ev": ACC["ev"], "near_pc": g.near_computer()}
     ACC["ev"] = []
     if g.phase == "gun": d["preview"] = g.preview()
@@ -1701,6 +1768,9 @@ def guest_set(mf, ms, fire, yaw, weapon, ability, use=0, buy="", place="", craft
         if int(card) >= 0: gi["card"] = int(card)
         if night: gi["night"] = True
     return 1
+
+def bonus(n):
+    G.money += n; G.total_money += n
 
 def tp(x, z, loc):
     G.px, G.pz = x, z; G.loc = loc; return 1
@@ -1752,7 +1822,7 @@ const RED = [1, .12, .08], ORANGE = [1, .45, .05], YELLOW = [1, .85, .15], CYAN 
 const EN_COL = { asker: [1, .3, .25], kosucu: [1, .85, .2], ucan: [1, .5, .1], nisanci: [.3, 1, .4], bocek: [1, .55, .2], tank: [1, .55, .15],
   zirhli: [.45, .7, 1], bombaci: [1, .2, .1], kalkanci: [.2, .9, 1], sifaci: [.4, 1, .5], hayalet: [.75, .3, 1], havan: [1, .25, .2],
   bolunen: [1, .2, .75], boss: [1, .1, .1], orumcek: [.6, .3, 1], golem: [1, .6, .2], sef: [1, .5, .1], lider: [1, .85, .2], uretec: [.2, .8, 1] };
-const RES_COL = { demir: [1, .62, .4], kristal: [.3, .9, 1], hucre: [.85, .4, 1], altin: [1, .8, .2] };
+const RES_COL = { demir: [1, .62, .4], kristal: [.3, .9, 1], hucre: [.85, .4, 1], altin: [1, .8, .2], plazma: [.2, 1, .7], void: [.5, .2, 1] };
 const BR_COL = { 'Silah': [1, .45, .3], 'Çekirdek': [.3, .85, 1], 'Robotik': [.5, 1, .5], 'Maden': [1, .75, .3], 'Ekonomi': [1, .9, .3], 'Yetenek': [.8, .5, 1], 'Gemi': [.4, .6, 1] };
 const css = (c, a = 1, k = 1) => `rgba(${Math.min(255, c[0] * 255 * k) | 0},${Math.min(255, c[1] * 255 * k) | 0},${Math.min(255, c[2] * 255 * k) | 0},${a})`;
 
@@ -2228,6 +2298,11 @@ function makeEnv(S, t, title) {
 function applyEnv(env, eye, t, ctr) {
   const c3 = a => new THREE.Color(a[0], a[1], a[2]);
   scene.fog.color.copy(c3(env.fog)); scene.fog.density = env.fogDen;
+  { const w = (typeof G !== 'undefined' && G.wx) || ''; if (w && !env.cave) { const tc = { kum: [.78, .6, .38], yagmur: [.35, .4, .45], kar: [.82, .87, .93] }[w]; scene.fog.color.lerp(new THREE.Color(...tc), .6); scene.fog.density *= w === 'kum' ? 3.2 : 1.8; }
+    if (!window.__precip) { const n = 2500, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const m = new THREE.PointsMaterial({ size: .12, transparent: true, opacity: .7, depthWrite: false, color: 0xffffff }); const P = new THREE.Points(g, m); P.frustumCulled = false; scene.add(P); window.__precip = { P, n, t: 0 }; for (let i = 0; i < n; i++) { const a = g.attributes.position.array; a[i * 3] = (Math.random() - .5) * 60; a[i * 3 + 1] = Math.random() * 25; a[i * 3 + 2] = (Math.random() - .5) * 60; } }
+    const pr = window.__precip, P = pr.P; P.visible = !!w && !env.cave; if (P.visible) { const a = P.geometry.attributes.position.array, dt = Math.min(.1, (performance.now() - pr.t) / 1000 || .016); pr.t = performance.now(); const vy = w === 'yagmur' ? -30 : w === 'kar' ? -2.2 : -1, vx = w === 'kum' ? 22 : 0; P.material.color.set(w === 'kum' ? 0xd9b878 : w === 'yagmur' ? 0x9fb8d8 : 0xffffff); P.material.size = w === 'yagmur' ? .09 : w === 'kum' ? .16 : .18;
+      for (let i = 0; i < pr.n; i++) { a[i * 3 + 1] += vy * dt; a[i * 3] += vx * dt + (w === 'kar' ? Math.sin(pr.t * .001 + i) * .02 : 0); if (a[i * 3 + 1] < 0 || a[i * 3] > 30) { a[i * 3 + 1] = 22 + Math.random() * 3; a[i * 3] = (Math.random() - .5) * 60 - (w === 'kum' ? 30 : 0); a[i * 3 + 2] = (Math.random() - .5) * 60; } }
+      P.geometry.attributes.position.needsUpdate = true; P.position.set(eye.x - 0, 0, eye.z); } }
   { const d = (c) => { const L = (c.r + c.g + c.b) / 3; return c.lerp(new THREE.Color(L, L, L), .4); }; hemi.color.copy(d(c3(env.skyAmb))); hemi.groundColor.copy(d(c3(env.gndAmb))); } hemi.intensity = env.cave ? 4.2 : 3.2;
   const u = skyMat.uniforms;
   u.sunDir.value.set(...env.sunDir); u.moonDir.value.set(...env.moonDir); u.zenith.value.set(...env.zenith); u.horizon.value.set(...env.horizon);
@@ -2322,6 +2397,13 @@ const dyn = {};            // animasyonlu nesne referansları
       mk(cap, new THREE.MeshBasicMaterial({ fog: true }), 700, (p, s3, e, c) => { const hh = .5 + Rr() * 1.1; s3.set(1, hh, 1); e.set(0, Rr() * 6, 0); const k = cols[(Rr() * 3) | 0]; c.setRGB(k[0], k[1], k[2]); }, 777); }
     mk(new THREE.IcosahedronGeometry(.5, 0), new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: true }), 4000, (p, s3, e, c) => { const w = .12 + Rr() * .35; s3.set(w, w * .6, w * (.8 + Rr() * .4)); p.y = w * .15; e.set(Rr(), Rr() * 6, Rr()); c.setHSL(.07 + Rr() * .05, .15 + Rr() * .15, .18 + Rr() * .2); }); }
   groundShader(gm); gm.customProgramCacheKey = () => 'gnd'; const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), gm); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; surface.add(ground);
+  { // uzak dağ halkası
+    const NS = 96, NR = 14, pos = [], idx = [], uv = [], h = (x, y) => { let v = 0, f = 1, a = 1; for (let o = 0; o < 5; o++) { v += a * (Math.sin(x * f * .013 + o * 1.7) * Math.cos(y * f * .011 - o * .9) + Math.sin((x + y) * f * .008 + o)); f *= 2.1; a *= .5; } return v; };
+    for (let j = 0; j <= NR; j++) for (let i = 0; i <= NS; i++) { const a = i / NS * Math.PI * 2, t = j / NR, r = 205 + t * 190, ux = Math.cos(a) * r, uz = Math.sin(a) * r; const ridge = Math.pow(Math.sin(Math.min(1, t * 1.6) * Math.PI * .5), 1.5); let y = (Math.abs(h(ux, uz)) * 26 + 6) * ridge * (1 - Math.max(0, t - .75) * 3.2) - 2; pos.push(ux, Math.max(y, -3), uz); uv.push(i / NS * 18, t * 4); }
+    for (let j = 0; j < NR; j++) for (let i = 0; i < NS; i++) { const q = j * (NS + 1) + i; idx.push(q, q + 1, q + NS + 1, q + 1, q + NS + 2, q + NS + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const rt = rockTex([.3, .24, .19]); rt.repeat.set(1, 1); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: rt, roughness: 1, metalness: 0, flatShading: false })); m.receiveShadow = false; m.frustumCulled = false; surface.add(m);
+  }
   // arena dışı kaya zemin
   const rt = rockTex([.16, .14, .115]); rt.repeat.set(30, 30);
   const outer = new THREE.Mesh(new THREE.RingGeometry(63, 700, 64), new THREE.MeshStandardMaterial({ map: rt, normalMap: nTex('rough', 40, 40), normalScale: new THREE.Vector2(1.4, 1.4), roughness: .95, metalness: 0 }));
@@ -2469,7 +2551,7 @@ function buildMiner(parent) {
 }
 function buildOre(kind) {
   const g = new THREE.Group();
-  const cols = { demir: [[.55, .38, .28], [.12, .05, .02]], kristal: [[.2, .55, .7], [.05, .6, .9]], hucre: [[.6, .2, .7], [.8, .25, 1]], altin: [[.8, .62, .15], [1, .75, .1]] }[kind];
+  const cols = { demir: [[.55, .38, .28], [.12, .05, .02]], kristal: [[.2, .55, .7], [.05, .6, .9]], hucre: [[.6, .2, .7], [.8, .25, 1]], altin: [[.8, .62, .15], [1, .75, .1]], plazma: [[.1, .45, .35], [.1, 1, .7]], void: [[.12, .05, .2], [.45, .1, 1]] }[kind];
   P(g, 'sphlo', [0, .15, 0], [1.1, .6, 1], [.17, .14, .11], { rough: 1, metal: 0 });
   const n = kind === 'demir' ? 3 : 4; g.userData.crystals = [];
   for (let i = 0; i < n; i++) { const a = i * 2.4, r = .35 + .1 * i, h = 1.5 + .5 * ((i * 37) % 3);
@@ -2861,7 +2943,7 @@ function setQuality(q) {
 const _mw = new THREE.Vector3();
 function ownMuzzle(x, z, yaw) {   // kendi atışlarında çıkış noktası: silah namlusunun ucu
   if (S.loc !== 'yuzey' || Math.hypot(x - S.px, z - S.pz) > 1.5 || !weaponRoot.visible || G.state === 'title') return null;
-  const w = ['rifle', 'shot', 'laser', 'laser', 'shot'][S.weapon]; muzzle.position.set(w === 'shot' ? 1.95 : 1.8, -.5, .5);
+  const w = ['rifle', 'shot', 'laser', 'laser', 'shot', 'laser', 'laser', 'rifle'][S.weapon]; muzzle.position.set(w === 'shot' ? 1.95 : 1.8, -.5, .5);
   camera.updateMatrixWorld(true); weaponRoot.updateWorldMatrix(true, true); return muzzle.getWorldPosition(_mw).toArray(); }
 function handleEvents(evs) {
   const px = S.px, pz = S.pz, yawv = G.yaw;
@@ -2888,6 +2970,9 @@ function handleEvents(evs) {
       if (Math.hypot(tx - px, tz - pz) < 1.5) { FX.hurt = Math.min(1, FX.hurt + .15); FX.shake = Math.max(FX.shake, .08); } }
     else if (k === 'mortar') { const [, x, z] = ev; puff(x, 2, z, 6, [.6, .6, .6], .8, 1.5, 1); beam([x, 2.5, z], [0, 4, 0], [1, .3, .2], .25, .08); explosion(0, 0, 2); FX.shake = Math.max(FX.shake, .25); }
     else if (k === 'shock') { FX.rings.push({ x: 0, y: .3, z: 0, r0: 2, r1: 16, life: .7, max: .7, c: [.4, .9, 1] }); FX.shake = Math.max(FX.shake, .4); FX.dl.push({ x: 0, y: 3, z: 0, c: [.4, .9, 1], rad: 40, life: .5, max: .5 }); }
+    else if (k === 'combo') { toast('SERİ x' + ev[1] + '!', 1.6); FX.flash = Math.max(FX.flash, .12); sfx('buy'); }
+    else if (k === 'ammo') { toast('Mermi: ' + ['NORMAL', 'ALEV', 'ZEHİR', 'BUZ'][ev[1]], 1.2); }
+    else if (k === 'weather') { G.wx = ev[1]; if (ev[1]) toast({kum:'Kum fırtınası!',yagmur:'Yağmur başladı',kar:'Kar yağıyor'}[ev[1]], 2.5); }
     else if (k === 'bolt') { const [, x, z] = ev; beam([x + 3, 60, z - 2], [x, .5, z], [.8, .85, 1], .22, .2, 1.8); FX.dl.push({ x, y: 6, z, c: [.7, .8, 1], rad: 40, life: .25, max: .25 }); FX.shake = Math.max(FX.shake, .15); spark(x, .6, z, 12, [.8, .9, 1], 8, .12, .4); sfx('zap'); }
     else if (k === 'claser') { const [, x, z] = ev; beam([0, 6.5, 0], [x, 1.2, z], [1, .35, .35], .12, .12); }
     else if (k === 'tesla') { const [, x, z] = ev; const a = Math.atan2(z, x); beam([Math.cos(a) * 2.2, 3, Math.sin(a) * 2.2], [x, 1.2, z], [.6, .8, 1], .1, .06, .6); sfx('zap'); }
@@ -2903,12 +2988,13 @@ function handleEvents(evs) {
     else if (k === 'airstrike') { const [, x, z, R] = ev; beam([x, 80, z], [x, 0, z], [1, .8, .5], .3, R * .25); FX.rings.push({ x, y: .2, z, r0: 1, r1: R + 3, life: .6, max: .6, c: [1, .6, .2] }); FX.shake = Math.max(FX.shake, .6); }
     else if (k === 'dash') { const [, x0, z0, x1, z1] = ev; for (let i = 0; i < 14; i++) { const f = i / 13; puff(lerp(x0, x1, f), 1.2, lerp(z0, z1, f), 1, [.6, .8, 1], .5, .5, .5); } sfx('dash'); }
     else if (k === 'timeslow') { G.timeslow = ev[1]; FX.flash = .25; }
-    else if (k === 'loot') { const [, name, n, x, z] = ev; number(x, 2.4, z, `+${n} ${K.res_names[name]}`, RES_COL[name], 24); spark(x, 1, z, 8, RES_COL[name], 5, .12, .7); sfx('pick'); }
+    else if (k === 'loot') { const [, name, n, x, z] = ev; number(x, 2.4, z, `+${n} ${(K.res_names[name] || ({plazma:'plazma',void:'void'})[name])}`, RES_COL[name], 24); spark(x, 1, z, 8, RES_COL[name], 5, .12, .7); sfx('pick'); }
     else if (k === 'ore') { const [, name, x, z, n] = ev; number(x, 2.2, z, name === 'altin' ? `+${n} para` : `+${n} ${K.res_names[name]}`, RES_COL[name], 26); spark(x, 1, z, 18, RES_COL[name], 6, .13, .7); puff(x, .5, z, 4, [.35, .3, .25], .8, 1.2, 1); sfx('pick'); }
     else if (k === 'mine') { const [, x, z] = ev; if (Math.random() < .6) spark(x, 1, z, 2, [1, .8, .4], 4, .07, .25); G.mining = .1; if (Math.random() < .35) sfx('mine'); }
     else if (k === 'wave') { G.banner = [`GECE ${ev[1]}`, 'Dalga başlıyor', 4, [1, .35, .25]]; if (ev[1] % 10 === 0) { G.banner = [`GECE ${ev[1]} — DEV GELİYOR!`, 'Boss dalgası', 5, [1, .15, .1]]; FX.shake = .5; } sfx('wave'); }
     else if (k === 'mod') { G.banner2 = [K.mods[ev[1]] || '', 5]; if (G.banner) G.banner[1] = K.mods[ev[1]] || G.banner[1]; }
-    else if (k === 'dawn') G.banner = ['GÜN DOĞUYOR', `Madene in, yükseltme al — gece ${ev[1]} geçildi`, 4, [1, .85, .4]];
+    else if (k === 'dawn') { G.banner = ['GÜN DOĞUYOR', `Madene in, yükseltme al — gece ${ev[1]} geçildi`, 4, [1, .85, .4]];
+      const N = ['Gizli kayıt 1: Çekirdek bu gezegene bilerek çarptırıldı.', 'Gizli kayıt 2: Eski kolonistler madene gizli oda açmış.', 'Gizli kayıt 3: Gemi motoru yalnızca çekirdek canlıyken çalışır.', 'Gizli kayıt 4: Düşmanlar çekirdeğin sesine çekiliyor.', 'Gizli kayıt 5: Void cevheri zamanı büküyor.', 'Gizli kayıt 6: Son kayıt silinmiş… ışık hızına bak.']; setTimeout(() => toast(N[(ev[1] - 1) % N.length], 5), 3500); }
     else if (k === 'enter_mine' || k === 'leave_mine') { G.fade = 1; }
     else if (k === 'playerdown') { FX.hurt = 1; FX.shake = .6; }
     else if (k === 'summon') FX.rings.push({ x: ev[1], y: .2, z: ev[2], r0: 1, r1: 7, life: .6, max: .6, c: [.8, .2, 1] });
@@ -3101,6 +3187,9 @@ function drawHud() {
     if (G.mode === 'guest' && performance.now() - (NET.lastRx || 0) > 3500) { panel(cx - 170, 100, 340, 36, .8); T('Bağlantı zayıf / veri gelmiyor…', cx, 108, 18, '#ffb070', { bold: true, align: 'center' }); }
     if (NET.conn) T(`${fps} FPS` + (G.mode === 'guest' ? ` · ping ${NET.ping | 0} ms · paket ${NET.gap | 0} ms` : ' · coop'), 14, 140, 14, 'rgba(200,230,255,.7)');
     panel(cx - 190, H - 82, 380, 66); T('CAN', cx - 180, H - 78, 16, '#ff7878', { bold: true }); bar(cx - 180, H - 56, 360, 14, S.php / S.pmax, '#eb4646'); T(String(S.php | 0), cx + 180, H - 78, 16, '#fff', { align: 'right' });
+    if (S.combo > 1) T('SERİ x' + S.combo, cx, H - 118, 22 + Math.min(S.combo, 20) * .5, '#ffcf5a', { align: 'center' });
+    if (S.loc === 'yuzey' && S.ammo) T('Mermi: ' + ['', 'ALEV', 'ZEHİR', 'BUZ'][S.ammo], cx, H - 58, 13, ['', '#ff8a3c', '#7dff6a', '#8fe6ff'][S.ammo], { align: 'center' });
+    if (keys.Tab) { panel(W / 2 - 170, H / 2 - 110, 340, 220); T('İSTATİSTİK', W / 2, H / 2 - 82, 18, '#e8fbff', { align: 'center' }); [['Gece', S.wave], ['Öldürme', S.kills], ['En iyi seri', S.bestc], ['Verilen hasar', S.stats.hasar | 0], ['Başarım', S.ach.length + '/' + Object.keys(K.ach).length]].forEach((r, j) => { T(r[0], W / 2 - 140, H / 2 - 42 + j * 28, 15, '#b4e6ff'); T(String(r[1]), W / 2 + 140, H / 2 - 42 + j * 28, 15, '#fff', { align: 'right' }); }); }
     T(S.loc === 'yuzey' ? K.weapons[S.weapon] : 'KAZMA  (sol tık: kaz)', cx, H - 38, 16, S.loc === 'yuzey' ? '#b4e6ff' : '#ffd28c', { align: 'center' });
     const items = [['G', 'Bomba', 3, true, 12], ['SHIFT', 'Atılma', 0, S.lv.dash > 0, 8], ['Q', 'Hava', 1, S.lv.hava > 0, 25], ['F', 'Zaman', 2, S.lv.zaman > 0, 30]].reverse();
     items.forEach(([key, nm, idx, ok, mx], i) => { const bx = W - 20 - 78 * (i + 1) + 8, by = H - 90, cd = S.cds[idx];
@@ -3108,7 +3197,7 @@ function drawHud() {
       hx.globalAlpha = ok ? 1 : .35; T(key, bx + 35, by + 6, 15, '#fff', { bold: true, align: 'center' }); T(nm, bx + 35, by + 28, 15, '#c8e6ff', { align: 'center' }); hx.globalAlpha = 1;
       if (ok && cd > 0) { hx.save(); rr(bx, by, 70, 70, 5); hx.clip(); hx.fillStyle = 'rgba(0,0,0,.6)'; hx.fillRect(bx, by, 70, 70 * cd / mx); hx.restore(); T(cd.toFixed(0), bx + 35, by + 44, 20, '#fff', { bold: true, align: 'center' }); }
       else if (!ok) T('kilitli', bx + 35, by + 48, 13, 'rgba(255,255,255,.4)', { align: 'center' }); });
-    T('1-5 silah · C komuta paneli · R robot emri · B duvar · V diken · Y mayın', W - 20, H - 114, 14, 'rgba(200,220,235,.75)', { align: 'right' });
+    T('1-8 silah · N mermi · C komuta paneli · R robot emri · B duvar · V diken · Y mayın', W - 20, H - 114, 14, 'rgba(200,220,235,.75)', { align: 'right' });
     if (S.phase === 'gun' && S.loc === 'yuzey' && S.preview) { const pv = Object.entries(S.preview).sort((a, b) => Object.keys(K.enemies).indexOf(a[0]) - Object.keys(K.enemies).indexOf(b[0])); const w = 230, h = 40 + 22 * pv.length;
       panel(W - w - 14, 14, w, h); T(`SIRADAKİ GECE ${S.wave + 1}`, W - w, 20, 17, '#ffc878', { bold: true });
       pv.forEach(([k, n], i) => { const y = 46 + i * 22; hx.fillStyle = css(EN_COL[k]); hx.fillRect(W - w - 2, y + 4, 10, 10); T(K.enemies[k][9], W - w + 16, y, 16); T('x' + n, W - 26, y, 16, '#fff', { align: 'right' }); }); }
@@ -3124,7 +3213,7 @@ function drawHud() {
       T(txt, cx, H * .2, 46, css(c), { bold: true, align: 'center' }); T(sub, cx, H * .2 + 56, 22, '#fff', { align: 'center' }); hx.globalAlpha = 1; }
     if (G.timeslow > 0) { hx.fillStyle = 'rgba(60,120,255,.11)'; hx.fillRect(0, 0, W, H); T(`ZAMAN YAVAŞLADI ${G.timeslow.toFixed(0)}`, cx, H * .7, 20, '#a0c8ff', { align: 'center' }); }
     if (G.tut > 0) { panel(cx - 330, H - 205, 660, 92, .58);
-      T('WASD hareket · Fare bakış · Sol tık ateş · 1-5 silah · C panel · E etkileşim · ESC duraklat', cx, H - 199, 17, '#fff', { align: 'center' });
+      T('WASD hareket · Fare bakış · Sol tık ateş · 1-8 silah · N mermi · C panel · E etkileşim · ESC duraklat', cx, H - 199, 17, '#fff', { align: 'center' });
       T('Gündüz: bilgisayardan yükseltme al, MADENE in ve cevher kaz. Gece: çekirdeği savun!', cx, H - 175, 17, '#ffdc8c', { align: 'center' });
       T('Yükseltmeler para + cevher ister. Nadir hücreler güçlü düşmanlardan düşer.', cx, H - 151, 16, '#b4e6ff', { align: 'center' }); }
   }
@@ -3203,7 +3292,7 @@ addEventListener('mousemove', (e) => { if (G.state !== 'play' || G.shop) return;
   let dx = e.movementX, dy = e.movementY; if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;   // Chrome/Windows sıçrama hatası
   MV.x += dx; MV.y += dy; });
 canvasEl.addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('wheel', (e) => { if (G.state === 'play' && !G.shop) pending.weapon = ((S.weapon + (e.deltaY > 0 ? 1 : -1)) % 5 + 5) % 5; });
+addEventListener('wheel', (e) => { if (G.state === 'play' && !G.shop) pending.weapon = ((S.weapon + (e.deltaY > 0 ? 1 : -1)) % 8 + 8) % 8; });
 addEventListener('keydown', (e) => {
   if (e.repeat) return; const k = e.code; keys[k] = true;
   audioInit(); if (AC && AC.state === 'suspended') AC.resume();
@@ -3216,7 +3305,7 @@ addEventListener('keydown', (e) => {
   if (k === 'KeyM') { muted = !muted; applyVol(); return; }
   if (G.state !== 'play') return;
   if (G.shop) { if (cmdOpen && (k === 'KeyC' || k === 'KeyE')) closeCmd(); else if (k === 'KeyE' && !cmdOpen) closeShop(); return; }
-  if (k === 'Digit4') pending.weapon = 3; if (k === 'Digit5') pending.weapon = 4; if (k === 'KeyC') openCmd(); if (k === 'KeyX') pending.ability = 5; if (k === 'KeyZ') pending.ability = 6; if (k === 'KeyY') pending.place = 'mayin'; if (k === 'KeyR') { pending.order = K.orders[(K.orders.indexOf(S.order) + 1) % 4]; toast('Robot emri: ' + pending.order.toUpperCase(), 1.5); } if (k === 'F12') { document.body.classList.toggle('photo'); hudOff = !hudOff; }
+  if (k === 'Digit6') pending.weapon = 5; if (k === 'Digit7') pending.weapon = 6; if (k === 'Digit8') pending.weapon = 7; if (k === 'KeyN') pending.ability = 9; if (k === 'Digit4') pending.weapon = 3; if (k === 'Digit5') pending.weapon = 4; if (k === 'KeyC') openCmd(); if (k === 'KeyX') pending.ability = 5; if (k === 'KeyZ') pending.ability = 6; if (k === 'KeyY') pending.place = 'mayin'; if (k === 'KeyR') { pending.order = K.orders[(K.orders.indexOf(S.order) + 1) % 4]; toast('Robot emri: ' + pending.order.toUpperCase(), 1.5); } if (k === 'F12') { document.body.classList.toggle('photo'); hudOff = !hudOff; }
   if (k === 'Digit1') pending.weapon = 0; if (k === 'Digit2') pending.weapon = 1; if (k === 'Digit3') pending.weapon = 2;
   if (k === 'ShiftLeft' || k === 'ShiftRight') pending.ability = 1; if (k === 'KeyQ') pending.ability = 2; if (k === 'KeyF') pending.ability = 3; if (k === 'KeyG') pending.ability = 4;
   if (k === 'KeyB') pending.place = 'duvar'; if (k === 'KeyV') pending.place = 'diken';
@@ -3241,6 +3330,7 @@ async function startGame() {
   audioInit();
   $('title').style.display = 'none'; $('over').style.display = 'none'; $('pause').style.display = 'none'; closeShopQuiet();
   pyNew(Math.floor(Math.random() * 1e9), G.diff || 'normal'); if (G.mode !== 'guest' && NET.role === 'host' && NET.conn && NET.conn.open) { try { pyJoin(); } catch (e) { } } S = JSON.parse(pyStep(0, 0, 0, 0, Math.PI, -1, 0, 0, 0, '', ''));
+  try { const d = new Date().toDateString(); if (localStorage.cs_daily !== d && G.mode !== 'guest') { const y = new Date(Date.now() - 864e5).toDateString(); const st = localStorage.cs_daily === y ? (+localStorage.cs_streak || 0) + 1 : 1; localStorage.cs_daily = d; localStorage.cs_streak = st; const r = 100 * Math.min(st, 7); pyBonus(r); setTimeout(() => toast('Günlük ödül: +' + r + ' para (seri ' + st + ' gün)', 4), 1500); } } catch (e) { }
   Object.assign(G, { state: 'play', yaw: Math.PI, pitch: 0, tut: 16, banner: null, acc: 0, lastCore: S.chp, lastPhp: S.php, fade: 0 });
   for (const [, e] of pools.ents) e.root.removeFromParent(); pools.ents.clear(); FX.parts.length = 0; FX.beams.length = 0; FX.nums.length = 0; FX.rings.length = 0;
   for (const [, g] of pools.nodes) g.removeFromParent(); pools.nodes.clear();
@@ -3330,7 +3420,7 @@ function frame(now) {
   syncWorld(dt, G.t); syncWorld2(dt, G.t); syncOther(dt, G.t); syncSelf(dt, G.t); audioTick(dt, S, G); syncEnemies(dt, G.t, eye);
   // silah
   weaponRoot.visible = !title && !(G.tps && G.miku); if (!title) {
-    const w = S.loc === 'maden' ? 'pick' : ['rifle', 'shot', 'laser', 'laser', 'shot'][S.weapon];
+    const w = S.loc === 'maden' ? 'pick' : ['rifle', 'shot', 'laser', 'laser', 'shot', 'laser', 'laser', 'rifle'][S.weapon];
     for (const k in WP) if (WP[k].isGroup) WP[k].visible = k === w;
     const g = WP[w]; if (w === 'pick') { g.position.set(.8, -.75, .5); WP.pickH.rotation.z = -.5 + G.swing; WP.pickH.rotation.x = .2; } else g.position.set(1 - G.recoil * .1, -.5 + G.recoil * .02, .5);
     g.rotation.z = w === 'pick' ? 0 : G.recoil * .12;
@@ -3368,7 +3458,7 @@ async function boot() {
     py.FS.writeFile('sim.py', $('simpy').textContent); py.runPython($('bridgepy').textContent);
     K = JSON.parse(py.runPython('static()')); K.DT = K.c.DT; Object.assign(K, K.c);
     const pn = py.globals.get('new'), ps = py.globals.get('step'), pd = py.globals.get('demo');
-    window.pyNew = (s, d) => pn(s, d); window.pyTp = py.globals.get('tp'); window.pyJoin = py.globals.get('guest_join'); window.pyLeave = py.globals.get('guest_leave'); window.pyGuest = py.globals.get('guest_set'); window.pySave = py.globals.get('save'); window.pyLoad = py.globals.get('load'); pyStep = (...a) => ps(...a);
+    window.pyNew = (s, d) => pn(s, d); window.pyTp = py.globals.get('tp'); window.pyBonus = py.globals.get('bonus'); window.pyJoin = py.globals.get('guest_join'); window.pyLeave = py.globals.get('guest_leave'); window.pyGuest = py.globals.get('guest_set'); window.pySave = py.globals.get('save'); window.pyLoad = py.globals.get('load'); pyStep = (...a) => ps(...a);
     S = JSON.parse(pd());
     $('loading').style.display = 'none'; $('title').style.display = 'flex'; G.state = 'title'; refreshCont();
     setQuality(window.__q ?? 2);
