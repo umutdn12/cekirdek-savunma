@@ -87,9 +87,9 @@ import math, random
 from dataclasses import dataclass
 
 DT = 1 / 30
-ARENA = 115.0
+ARENA = 200.0
 CORE_R = 4.6
-SPAWN_R = 58.0
+SPAWN_R = 95.0
 # Harita: çeyrek düzlem. Çekirdek (0,0) köşede; x<MAP_MIN ve z<MAP_MIN uçurum. Üs duvarları x=BASE_X ve z=BASE_Z hatlarında, kapı boşlukları GATES'te.
 MAP_MIN = -16.0
 BASE_X = 18.0
@@ -108,8 +108,8 @@ def world_gen(w):
     """Dünya w için 4 düşman üssü konumu (çeyrek düzlemde, birbirinden uzak)."""
     r = random.Random(w * 7919 + 17); pts = []
     for _ in range(400):
-        a = math.radians(r.uniform(8, 82)); d = r.uniform(80, 108); p = (d * math.cos(a), d * math.sin(a))
-        if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 36 for q in pts): pts.append(p)
+        a = math.radians(r.uniform(8, 82)); d = r.uniform(130, 190); p = (d * math.cos(a), d * math.sin(a))
+        if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 55 for q in pts): pts.append(p)
         if len(pts) == 4: break
     return pts
 OUTPOST_RESPAWN = 5     # temizlenen üs her 5 dalgada bir daha güçlü döner
@@ -2392,11 +2392,11 @@ function buildShip() {
     for (const [x, z] of [[-26 - R() * 8, along], [along, -26 - R() * 8]]) { const m = new THREE.Mesh(GEO.rock, rm); m.position.set(x, s * .25, z); m.scale.set(s, s * (.8 + R()), s); m.rotation.y = R() * 6; m.castShadow = true; surface.add(m); } }
   // harabeler + kayalar + tepeler (sabit tohum)
   const rm2 = mat([.14, .13, .12], { rough: .95, metal: 0, flat: true });
-  for (let i = 0; i < 40; i++) { const x = 25 + R() * 90, z = 25 + R() * 90; if (Math.hypot(x, z) > 112) continue; const s = 1.5 + R() * 3.5; const m = new THREE.Mesh(GEO.rock, rm2); m.position.set(x, s * .2, z); m.scale.set(s, s * .8, s); m.rotation.y = R() * 6; m.castShadow = true; surface.add(m); }
-  for (let i = 0; i < 14; i++) { const x = 26 + R() * 86, z = 26 + R() * 86; if (Math.hypot(x, z) > 110) continue; const g = J(surface, [x, 0, z], [0, R() * 6, 0]);
+  for (let i = 0; i < 110; i++) { const x = 25 + R() * 170, z = 25 + R() * 170; if (Math.hypot(x, z) > 196) continue; const s = 1.5 + R() * 3.5; const m = new THREE.Mesh(GEO.rock, rm2); m.position.set(x, s * .2, z); m.scale.set(s, s * .8, s); m.rotation.y = R() * 6; m.castShadow = true; surface.add(m); }
+  for (let i = 0; i < 34; i++) { const x = 26 + R() * 168, z = 26 + R() * 168; if (Math.hypot(x, z) > 194) continue; const g = J(surface, [x, 0, z], [0, R() * 6, 0]);
     const h = 2 + R() * 4; P(g, 'box', [0, h / 2, 0], [.9, h, 3], hullM, { rough: .9 }); P(g, 'box', [1.2, h * .35, 1], [.8, h * .7, 1.6], [.2, .19, .18], { rough: .9 }); P(g, 'box', [-.2, h + .1, .4], [1, .3, 1.4], [.12, .12, .13]); }
   // yön işaretleri: 3 şerit
-  for (const an of K.LANES) { const ad = an * Math.PI / 180; for (let r = 30; r < 112; r += 6) P(surface, 'box', [Math.cos(ad) * r, .05, Math.sin(ad) * r], [1.6, .03, .25], [0, 0, 0], { emi: [.8, .15, .08], cast: false, rot: [0, -ad, 0] }); }
+  for (const an of K.LANES) { const ad = an * Math.PI / 180; for (let r = 30; r < 196; r += 8) P(surface, 'box', [Math.cos(ad) * r, .05, Math.sin(ad) * r], [1.6, .03, .25], [0, 0, 0], { emi: [.8, .15, .08], cast: false, rot: [0, -ad, 0] }); }
 }
 const FCOL = { null: [.35, .38, .4], lejyon: [.2, .8, 1], suru: [.8, .25, 1] };
 function buildOutpost() {
@@ -2679,7 +2679,7 @@ function showCards() {
 function drawHud2() {
   if (S.loc === 'maden') return;
   const s = 150, x0 = W - s - 16, y0 = 112, sc_ = s / 150; panel(x0, y0, s, s, .55);
-  const mp = (x, z) => [x0 + s / 2 + (x - 50) * sc_ * .9, y0 + s / 2 + (z - 50) * sc_ * .9];
+  const mp = (x, z) => [x0 + s / 2 + (x - 70) * sc_ * .5, y0 + s / 2 + (z - 70) * sc_ * .5];
   hx.save(); hx.beginPath(); hx.rect(x0, y0, s, s); hx.clip();
   hx.fillStyle = 'rgba(0,0,0,.45)'; { const [a, b] = mp(-130, -130), [c, d] = mp(K.MAP_MIN, K.MAP_MIN); hx.fillRect(a, b, 300, c - a < 0 ? 0 : d - b); hx.fillRect(a, b, c - a, 400); }
   const pt = (x, z, col, r = 3) => { const [a, b] = mp(x, z); hx.fillStyle = col; hx.beginPath(); hx.arc(a, b, r, 0, 7); hx.fill(); };
