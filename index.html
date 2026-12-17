@@ -37,34 +37,32 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Sego
 #tip{position:fixed;display:none;width:250px;background:rgba(4,10,16,.97);border:1px solid rgba(130,220,255,.8);padding:10px 12px;font-size:15px;line-height:1.5;z-index:9;pointer-events:none}
 #fps{position:fixed;right:10px;bottom:4px;font-size:13px;color:rgba(255,255,255,.4);pointer-events:none}
 
-#title{background:radial-gradient(ellipse at 50% 40%,#0a223055,#000c 75%)}
-.tcard{background:linear-gradient(160deg,rgba(14,28,40,.78),rgba(6,12,20,.86));border:1px solid rgba(120,220,255,.28);border-radius:22px;padding:34px 46px 26px;box-shadow:0 20px 80px #000a,0 0 60px rgba(40,180,255,.12),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(10px);animation:tin .8s cubic-bezier(.2,.9,.3,1) both;max-width:min(680px,92vw)}
-@keyframes tin{from{opacity:0;transform:translateY(24px) scale(.97)}}
-.tlogo{font-size:46px;color:#52e4ff;text-shadow:0 0 28px #19b6ff;animation:glow 3s ease-in-out infinite}
-@keyframes glow{50%{text-shadow:0 0 50px #5ff;transform:scale(1.06)}}
-#title h1{font-size:min(10vw,84px);font-weight:800;margin:0;background:linear-gradient(#e8fdff,#4fd8ff 60%,#1a7fc0);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:.1em;text-shadow:none;filter:drop-shadow(0 0 22px rgba(30,170,255,.55))}
-#title h2{font-size:min(4.4vw,30px);font-weight:600;margin:2px 0 14px;letter-spacing:.8em;color:#9fe9ff;padding-left:.8em}
-.tsub{margin:0 0 22px;font-size:19px;color:#ffe3a4}
-.trow{display:flex;gap:10px;justify-content:center;align-items:center;margin:10px 0;flex-wrap:wrap}
-.tsep{display:flex;align-items:center;gap:12px;margin:20px 0 8px;color:#7fb4c8;font-size:12.5px;letter-spacing:.2em}.tsep:before,.tsep:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(120,200,230,.4),transparent)}
-#codein{font:700 20px inherit;padding:11px;width:130px;text-transform:uppercase;text-align:center;border-radius:12px;border:1px solid rgba(100,200,255,.4);background:rgba(8,20,30,.85);color:#dff;outline:none}#codein:focus{border-color:#5fe0ff;box-shadow:0 0 14px rgba(80,220,255,.4)}
-.tkeys{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:20px;color:#8fb0c0;font-size:13.5px}.tkeys b{color:#e8fbff;background:rgba(255,255,255,.1);padding:2px 7px;border-radius:6px;margin-right:4px;font-size:12px}
-.btn{background:linear-gradient(#1c3c4c,#102632);border:1px solid rgba(120,220,255,.45);border-radius:12px;color:#fff;font-size:17px;font-weight:700;letter-spacing:.04em;padding:12px 26px;cursor:pointer;margin:4px;pointer-events:auto;font-family:inherit;transition:transform .12s,box-shadow .2s,filter .2s;box-shadow:0 4px 14px #0007}
-.btn:hover{transform:translateY(-2px);filter:brightness(1.25);box-shadow:0 8px 22px #0009,0 0 18px rgba(80,210,255,.35)}.btn:active{transform:none}
-.btn.pri{background:linear-gradient(#2fc8f0,#1678b8);border-color:#9ff;font-size:21px;padding:14px 44px;text-shadow:0 1px 3px #0006}.btn.sm{font-size:13.5px;padding:8px 16px;opacity:.85}
-#pause{background:radial-gradient(ellipse,rgba(4,12,20,.78),rgba(0,0,0,.88));backdrop-filter:blur(6px)}#pause h1{letter-spacing:.2em;font-weight:800;color:#bff3ff}
-#pause .help{background:rgba(10,24,34,.7);border:1px solid rgba(120,220,255,.2);border-radius:14px;padding:12px 24px;line-height:1.9;font-size:16px}
-#over{background:radial-gradient(ellipse,rgba(60,6,6,.7),rgba(10,0,0,.92));backdrop-filter:blur(5px)}#over h1{letter-spacing:.14em;font-weight:800;text-shadow:0 0 30px #f33}
+#title{background:rgba(0,0,0,.55)}
+.tcard{background:rgba(10,14,18,.82);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:34px 44px 26px;max-width:min(560px,92vw);text-align:left}
+.tlogo{display:none}
+#title h1{font-size:min(9vw,56px);font-weight:700;margin:0;color:#fff;text-shadow:none;letter-spacing:.04em}
+#title h2{font-size:min(4vw,20px);font-weight:500;margin:2px 0 12px;letter-spacing:.3em;color:#8fb8c8}
+.tsub{margin:0 0 22px;font-size:16px;color:#b8c4cc}
+.trow{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.tsep{margin:18px 0 6px;color:#7d8d96;font-size:12px;letter-spacing:.12em}.tsep:before,.tsep:after{display:none}
+#codein{font:600 16px inherit;padding:9px;width:120px;text-transform:uppercase;text-align:center;border-radius:4px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.4);color:#fff;outline:none}#codein:focus{border-color:#8cf}
+.tkeys{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:18px;color:#7d8d96;font-size:12.5px}.tkeys b{color:#cfd8de;font-weight:600;margin-right:3px}
+.btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.28);border-radius:4px;color:#fff;font-size:15px;font-weight:600;padding:10px 20px;cursor:pointer;margin:3px;pointer-events:auto;font-family:inherit}
+.btn:hover{background:rgba(255,255,255,.2)}
+.btn.pri{background:#2a7fb0;border-color:#2a7fb0;font-size:17px;padding:12px 30px}.btn.pri:hover{background:#3592c6}.btn.sm{font-size:12.5px;padding:7px 12px;opacity:.8}
+#pause{background:rgba(0,0,0,.7)}#pause h1{font-weight:700;letter-spacing:.1em}
+#pause .help{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:10px 20px;line-height:1.8;font-size:15px}
+#over{background:rgba(20,0,0,.8)}#over h1{letter-spacing:.08em;font-weight:700;text-shadow:none}
 </style></head><body>
 <canvas id="hud"></canvas>
 <div id="fps"></div>
 <div id="loading" class="ov"><div style="font-size:30px;font-weight:700;color:#78f0ff">ÇEKİRDEK SAVUNMA</div><div id="loadmsg" style="margin-top:14px;color:#9ab">Yükleniyor…</div><div class="bar"><i></i></div></div>
-<div id="title" class="ov"><div class="tcard"><div class="tlogo">⬡</div><h1>ÇEKİRDEK</h1><h2>SAVUNMA</h2>
+<div id="title" class="ov"><div class="tcard"><h1>ÇEKİRDEK</h1><h2>SAVUNMA</h2>
 <p class="tsub">Gündüz madende cevher çıkar. Gece çekirdeği savun.</p>
-<div class="trow"><button class="btn pri" id="startbtn">▶ YENİ OYUN</button><button class="btn" id="contbtn" style="display:none">⟲ KAYITLI OYUNA DEVAM</button></div>
+<div class="trow"><button class="btn pri" id="startbtn">YENİ OYUN</button><button class="btn" id="contbtn" style="display:none">KAYITLI OYUNA DEVAM</button></div>
 <div class="tsep"><span>CO-OP · ARKADAŞINLA OYNA</span></div>
 <div class="trow"><button class="btn" id="hostbtn">ODA AÇ</button><input id="codein" placeholder="ODA KODU" maxlength="6"><button class="btn" id="joinbtn">KATIL</button></div>
-<div class="trow"><button class="btn sm" id="fsbtn">⛶ TAM EKRAN (F)</button></div>
+<div class="trow"><button class="btn sm" id="fsbtn">TAM EKRAN (F)</button></div>
 <div class="tkeys"><span><b>WASD</b> hareket</span><span><b>FARE</b> bakış/ateş</span><span><b>E</b> etkileşim</span><span><b>1-5</b> silah</span><span><b>C</b> komuta</span><span><b>ESC</b> duraklat</span></div></div></div>
 <div id="pause" class="ov"><h1 style="font-size:54px;margin:0">DURAKLATILDI</h1>
 <div class="help">WASD hareket · Fare bakış · Sol tık ateş/kaz · 1/2/3 silah (tüfek, pompalı, lazer)<br>E bilgisayar / maden / merdiven · Shift atılma · Q hava saldırısı · F zaman · G bomba<br>B duvar (6 demir) · V diken (4 demir) · F2 kalite · M ses<br>Fare kilitlenmezse: sağ tuşu basılı tutarak bak</div>
@@ -2736,7 +2734,7 @@ function handleEvents(evs) {
     else if (k === 'buy') { spark(K.COMPUTER[0] - .4, 3, 0, 20, [.4, 1, .9], 5, .12, .8, 2); sfx('buy'); }
     else if (k === 'rocket_p') { spark(ev[1], 1, ev[2], 3, [1, .6, .2], 3, .08, .3); }
     else if (k === 'snipe' || k === 'rocket' || k === 'emp' || k === 'dome' || k === 'shiptop' || k === 'rockfall') { sfx(k === 'snipe' ? 'sniper' : k, ev[1], ev[2]); if (k === 'emp') FX.rings.push({ x: S.px, y: .3, z: S.pz, r0: 1, r1: 20, life: .6, max: .6, c: [.5, .8, 1] }); if (k === 'rockfall') FX.shake = Math.max(FX.shake, .5); }
-    else if (k === 'travel') { FX.flash = 1; FX.shake = 1; G.banner = ['YENİ DÜNYA', S.wname, 6, [.4, .8, 1]]; sfx('wave'); }
+    else if (k === 'travel') { G.warpT0 = G.t; FX.shake = .6; G.banner = ['YENİ DÜNYA', S.wname, 6, [.4, .8, 1]]; sfx('wave'); }
     else if (k === 'gameover') { FX.flash = .6; FX.shake = 1.2; }
   }
   for (const ev of evs) { const f = EVMSG[ev[0]]; if (f) toast(f(ev), 3.5); }
@@ -2831,14 +2829,9 @@ function T(s, x, y, size = 18, col = '#fff', o = {}) {
   hx.fillStyle = col; hx.fillText(s, x, y); return hx.measureText(s).width;
 }
 function rr(x, y, w, h, r) { hx.beginPath(); hx.moveTo(x + r, y); hx.arcTo(x + w, y, x + w, y + h, r); hx.arcTo(x + w, y + h, x, y + h, r); hx.arcTo(x, y + h, x, y, r); hx.arcTo(x, y, x + w, y, r); hx.closePath(); }
-function panel(x, y, w, h, a = .66, r = 12) { const g = hx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, `rgba(16,30,42,${a + .1})`); g.addColorStop(1, `rgba(5,10,16,${a + .08})`);
-  hx.save(); hx.shadowColor = 'rgba(0,0,0,.45)'; hx.shadowBlur = 14; hx.shadowOffsetY = 3; rr(x, y, w, h, r); hx.fillStyle = g; hx.fill(); hx.restore();
-  rr(x + .5, y + .5, w - 1, h - 1, r); hx.strokeStyle = 'rgba(130,215,245,.3)'; hx.lineWidth = 1; hx.stroke();
-  hx.beginPath(); hx.moveTo(x + r, y + 1.5); hx.lineTo(x + w - r, y + 1.5); hx.strokeStyle = 'rgba(255,255,255,.14)'; hx.stroke(); }
-function bar(x, y, w, h, f, col) { f = clamp(f, 0, 1); const r = h / 2; rr(x, y, w, h, r); hx.fillStyle = 'rgba(4,9,14,.85)'; hx.fill();
-  if (f > 0) { const fw = Math.max(h, w * f); hx.save(); rr(x, y, w, h, r); hx.clip(); const g = hx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#fff8'); g.addColorStop(.35, col); g.addColorStop(1, col);
-    hx.fillStyle = col; hx.shadowColor = col; hx.shadowBlur = 10; hx.fillRect(x, y, fw, h); hx.shadowBlur = 0; hx.fillStyle = g; hx.globalAlpha = .55; hx.fillRect(x, y, fw, h); hx.globalAlpha = 1; hx.restore(); }
-  rr(x + .5, y + .5, w - 1, h - 1, r); hx.strokeStyle = 'rgba(255,255,255,.22)'; hx.lineWidth = 1; hx.stroke(); }
+function panel(x, y, w, h, a = .66, r = 5) { rr(x, y, w, h, r); hx.fillStyle = `rgba(8,12,16,${a})`; hx.fill(); hx.strokeStyle = 'rgba(255,255,255,.14)'; hx.lineWidth = 1; hx.stroke(); }
+function bar(x, y, w, h, f, col) { f = clamp(f, 0, 1); rr(x, y, w, h, 3); hx.fillStyle = 'rgba(0,0,0,.55)'; hx.fill();
+  if (f > 0) { hx.save(); rr(x, y, w, h, 3); hx.clip(); hx.fillStyle = col; hx.fillRect(x, y, w * f, h); hx.restore(); } }
 const _pv = new THREE.Vector3();
 function proj(x, y, z) { _pv.set(x, y, z).project(camera); return { x: (_pv.x * .5 + .5) * W, y: (-_pv.y * .5 + .5) * H, vis: _pv.z < 1 }; }
 
@@ -2916,9 +2909,9 @@ function drawHud() {
     T(S.loc === 'yuzey' ? K.weapons[S.weapon] : 'KAZMA  (sol tık: kaz)', cx, H - 38, 16, S.loc === 'yuzey' ? '#b4e6ff' : '#ffd28c', { align: 'center' });
     const items = [['G', 'Bomba', 3, true, 12], ['SHIFT', 'Atılma', 0, S.lv.dash > 0, 8], ['Q', 'Hava', 1, S.lv.hava > 0, 25], ['F', 'Zaman', 2, S.lv.zaman > 0, 30]].reverse();
     items.forEach(([key, nm, idx, ok, mx], i) => { const bx = W - 20 - 78 * (i + 1) + 8, by = H - 90, cd = S.cds[idx];
-      panel(bx, by, 70, 70, ok ? .7 : .35, 14);
+      panel(bx, by, 70, 70, ok ? .7 : .35);
       hx.globalAlpha = ok ? 1 : .35; T(key, bx + 35, by + 6, 15, '#fff', { bold: true, align: 'center' }); T(nm, bx + 35, by + 28, 15, '#c8e6ff', { align: 'center' }); hx.globalAlpha = 1;
-      if (ok && cd > 0) { hx.save(); rr(bx, by, 70, 70, 14); hx.clip(); hx.fillStyle = 'rgba(0,0,0,.6)'; hx.fillRect(bx, by, 70, 70 * cd / mx); hx.restore(); T(cd.toFixed(0), bx + 35, by + 44, 20, '#fff', { bold: true, align: 'center' }); }
+      if (ok && cd > 0) { hx.save(); rr(bx, by, 70, 70, 5); hx.clip(); hx.fillStyle = 'rgba(0,0,0,.6)'; hx.fillRect(bx, by, 70, 70 * cd / mx); hx.restore(); T(cd.toFixed(0), bx + 35, by + 44, 20, '#fff', { bold: true, align: 'center' }); }
       else if (!ok) T('kilitli', bx + 35, by + 48, 13, 'rgba(255,255,255,.4)', { align: 'center' }); });
     T('1-5 silah · C komuta paneli · R robot emri · B duvar · V diken · Y mayın', W - 20, H - 114, 14, 'rgba(200,220,235,.75)', { align: 'right' });
     if (S.phase === 'gun' && S.loc === 'yuzey' && S.preview) { const pv = Object.entries(S.preview).sort((a, b) => Object.keys(K.enemies).indexOf(a[0]) - Object.keys(K.enemies).indexOf(b[0])); const w = 230, h = 40 + 22 * pv.length;
@@ -2938,6 +2931,15 @@ function drawHud() {
       T('Gündüz: bilgisayardan yükseltme al, MADENE in ve cevher kaz. Gece: çekirdeği savun!', cx, H - 175, 17, '#ffdc8c', { align: 'center' });
       T('Yükseltmeler para + cevher ister. Nadir hücreler güçlü düşmanlardan düşer.', cx, H - 151, 16, '#b4e6ff', { align: 'center' }); }
   }
+  if (G.warpT0 !== undefined) { const u = G.t - G.warpT0, D = 6; if (u > D) G.warpT0 = undefined; else { // yeni dünyaya ışık hızı geçişi
+    const cxw = W / 2, cyw = H / 2, k = u < 2.6 ? u / 2.6 : 1, a = u < 2.2 ? k : u < 3 ? 1 : clamp(1 - (u - 3) / 3, 0, 1);
+    hx.fillStyle = `rgba(2,6,14,${.88 * a})`; hx.fillRect(0, 0, W, H);
+    const n = 140, len = (u < 3 ? 40 + 900 * k * k : 940 * a); hx.lineCap = 'round';
+    for (let i = 0; i < n; i++) { const an = i * 2.399 + (i % 7), r0 = 30 + ((i * 97 + G.t * 380 * (.4 + k)) % (Math.hypot(W, H) * .6)), r1 = r0 + len * (.15 + (i % 5) / 8);
+      hx.strokeStyle = `rgba(${170 + (i % 3) * 30},${220 + (i % 2) * 20},255,${(.25 + (i % 4) * .15) * a})`; hx.lineWidth = 1 + (i % 3);
+      hx.beginPath(); hx.moveTo(cxw + Math.cos(an) * r0, cyw + Math.sin(an) * r0); hx.lineTo(cxw + Math.cos(an) * r1, cyw + Math.sin(an) * r1); hx.stroke(); }
+    if (u > 2.2 && u < 3.4) { hx.fillStyle = `rgba(255,255,255,${Math.sin((u - 2.2) / 1.2 * Math.PI) * .85})`; hx.fillRect(0, 0, W, H); }
+    hx.globalAlpha = clamp(a * 1.5, 0, 1); T(u < 3 ? 'IŞIK HIZINA GEÇİLİYOR' : S.wname || '', cxw, H * .44, 34, '#dff4ff', { bold: true, align: 'center' }); hx.globalAlpha = 1; } }
   if (G.fade > 0) { hx.fillStyle = `rgba(0,0,0,${clamp(G.fade, 0, 1)})`; hx.fillRect(0, 0, W, H); }
 }
 
