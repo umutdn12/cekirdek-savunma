@@ -1727,11 +1727,21 @@ const BR_COL = { 'Silah': [1, .45, .3], 'Çekirdek': [.3, .85, 1], 'Robotik': [.
 const css = (c, a = 1, k = 1) => `rgba(${Math.min(255, c[0] * 255 * k) | 0},${Math.min(255, c[1] * 255 * k) | 0},${Math.min(255, c[2] * 255 * k) | 0},${a})`;
 
 // ---- geometri ve malzeme önbelleği
+function rockGeo() {   // gürültüyle bozulmuş, kırık yüzeyli kaya
+  const g = new THREE.IcosahedronGeometry(.5, 2), p = g.attributes.position, v = new THREE.Vector3();
+  const h = (x, y, z) => { const n = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return n - Math.floor(n); };
+  const sm = (x, y, z, f) => { x *= f; y *= f; z *= f; const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz, u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy), q = fz * fz * (3 - 2 * fz);
+    const L = (a, b, t) => a + (b - a) * t; return L(L(L(h(ix, iy, iz), h(ix + 1, iy, iz), u), L(h(ix, iy + 1, iz), h(ix + 1, iy + 1, iz), u), w), L(L(h(ix, iy, iz + 1), h(ix + 1, iy, iz + 1), u), L(h(ix, iy + 1, iz + 1), h(ix + 1, iy + 1, iz + 1), u), w), q); };
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const l = v.length(); v.normalize();
+    const n = sm(v.x + 3, v.y + 3, v.z + 3, 2.2) * .55 + sm(v.x + 9, v.y + 9, v.z + 9, 5.5) * .28 + sm(v.x + 17, v.y + 17, v.z + 17, 11) * .12;
+    const r = l * (.78 + n * .5); v.multiplyScalar(r); p.setXYZ(i, v.x, v.y * (v.y < 0 ? .75 : 1), v.z); }
+  g.computeVertexNormals(); return g;
+}
 const GEO = {
   box: new THREE.BoxGeometry(1, 1, 1), sph: new THREE.SphereGeometry(.5, 22, 16), sphlo: new THREE.SphereGeometry(.5, 10, 8),
   cyl: new THREE.CylinderGeometry(.5, .5, 1, 18), hex: new THREE.CylinderGeometry(.5, .5, 1, 6), oct: new THREE.CylinderGeometry(.5, .5, 1, 8),
   cone: new THREE.ConeGeometry(.5, 1, 16), pyr: new THREE.ConeGeometry(.5, 1, 4), tor: new THREE.TorusGeometry(.5, .035, 8, 48),
-  dia: new THREE.OctahedronGeometry(.5, 0), plane: new THREE.PlaneGeometry(1, 1), rock: new THREE.IcosahedronGeometry(.5, 1),
+  dia: new THREE.OctahedronGeometry(.5, 0), plane: new THREE.PlaneGeometry(1, 1), rock: rockGeo(),
 };
 const MATS = new Map();
 function mat(c, o = {}) {
@@ -2260,6 +2270,17 @@ const dyn = {};            // animasyonlu nesne referansları
 (function buildSurface() {
   const gt = groundTex(); gt.repeat.set(1000 / 32, 1000 / 32);
   const gm = new THREE.MeshStandardMaterial({ map: gt, normalMap: nTex('ground', 1000 / 9, 1000 / 9), normalScale: new THREE.Vector2(1.5, 1.5), roughness: .82, metalness: .05 });
+  // zemin örtüsü: instanced kuru otlar, çalılar ve çakıllar (tek çizim çağrısı)
+  { let q = 91; const Rr = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+    const mk = (geo, mat_, n, fn) => { const im = new THREE.InstancedMesh(geo, mat_, n), m4 = new THREE.Matrix4(), c = new THREE.Color(), pq = new THREE.Quaternion(), e = new THREE.Euler(), sc3 = new THREE.Vector3(), ps = new THREE.Vector3(); let k = 0;
+      for (let i = 0; i < n * 3 && k < n; i++) { const x = Rr() * 232 - 16, z = Rr() * 232 - 16; if (Math.hypot(x, z) > 215 || (x < 24 && z < 24 && x > -24 && z > -24) || (Math.abs(x + 9) < 9 && Math.abs(z) < 9)) continue;
+        fn(ps.set(x, 0, z), sc3, e, c); pq.setFromEuler(e); m4.compose(ps, pq, sc3); im.setMatrixAt(k, m4); im.setColorAt(k, c); k++; }
+      im.count = k; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; im.frustumCulled = false; surface.add(im); return im; };
+    const blade = new THREE.ConeGeometry(.045, 1, 3); blade.translate(0, .5, 0);
+    mk(blade, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 16000, (p, s3, e, c) => { const h = .35 + Rr() * .7; s3.set(1, h, 1); e.set((Rr() - .5) * .5, Rr() * 6, (Rr() - .5) * .5); c.setHSL(.1 + Rr() * .07, .35 + Rr() * .2, .16 + Rr() * .14); });
+    const bush = new THREE.IcosahedronGeometry(.5, 1); bush.translate(0, .35, 0);
+    mk(bush, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: true }), 900, (p, s3, e, c) => { const w = .8 + Rr() * 1.6; s3.set(w, w * (.6 + Rr() * .5), w); e.set(0, Rr() * 6, 0); c.setHSL(.08 + Rr() * .07, .3, .07 + Rr() * .07); });
+    mk(new THREE.IcosahedronGeometry(.5, 0), new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: true }), 4000, (p, s3, e, c) => { const w = .12 + Rr() * .35; s3.set(w, w * .6, w * (.8 + Rr() * .4)); p.y = w * .15; e.set(Rr(), Rr() * 6, Rr()); c.setHSL(.07 + Rr() * .05, .15 + Rr() * .15, .18 + Rr() * .2); }); }
   groundShader(gm); gm.customProgramCacheKey = () => 'gnd'; const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), gm); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; surface.add(ground);
   // arena dışı kaya zemin
   const rt = rockTex([.16, .14, .115]); rt.repeat.set(30, 30);
