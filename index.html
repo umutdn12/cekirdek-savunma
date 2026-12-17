@@ -2668,7 +2668,6 @@ function drawCmd() {
   if (cmdTab === 'gorev') h += '<p class="lead">Günlük görevler (tamamlayınca para ve enerji hücresi)</p>' + S.quests.map(q => `<div class="row ${q.done ? 'sel' : ''}"><div class="rt"><b>${q.name}</b><span>${q.got}/${q.n}</span></div><b>${q.done ? '✔ Tamam' : q.reward + ' para'}</b></div>`).join('') + '<p class="lead">Başarımlar</p>' + Object.entries(K.ach).map(([k, n]) => `<div class="row ${S.ach.includes(k) ? 'sel' : ''}"><div class="rt"><b>${n}</b></div><b>${S.ach.includes(k) ? '✔' : '—'}</b></div>`).join('');
   if (cmdTab === 'ayar') h += ['master:Genel ses', 'sfx:Efekt sesi', 'music:Müzik', 'amb:Ortam sesi'].map(s => { const [k, n] = s.split(':'); return `<div class="row"><div class="rt"><b>${n}</b></div><input type="range" min="0" max="1" step=".05" value="${AUD.vol[k]}" data-v="${k}"></div>`; }).join('') +
     `<div class="row"><div class="rt"><b>Fare hassasiyeti</b></div><input type="range" min=".2" max="2.5" step=".05" value="${+localStorage.getItem('cs_sens') || 1}" data-s="1"></div>` +
-    `<div class="row"><div class="rt"><b>Pırasa</b><span>${leekN ? leekN + '/5' : 'Bir pırasa. Sadece pırasa.'}</span></div><button data-leek="1" style="font-size:22px">🥬</button></div>` +
     `<div class="row"><div class="rt"><b>Grafik kalitesi</b><span>${['Düşük', 'Orta', 'Yüksek'][quality]}</span></div><button data-q="1">Değiştir</button></div>` +
     '<p class="lead">Kontroller</p><div class="keys"><span><kbd>WASD</kbd> hareket</span><span><kbd>Fare</kbd> nişan · sol tık ateş</span><span><kbd>1-5</kbd> silah</span><span><kbd>Shift</kbd> atılma</span><span><kbd>Q</kbd> hava saldırısı</span><span><kbd>F</kbd> zaman</span><span><kbd>G</kbd> bomba</span><span><kbd>X</kbd> kubbe</span><span><kbd>Z</kbd> EMP</span><span><kbd>B</kbd> duvar · <kbd>V</kbd> diken · <kbd>Y</kbd> mayın</span><span><kbd>E</kbd> kullan/bilgisayar/sandık/evcil/araç</span><span><kbd>C</kbd> bu panel</span><span><kbd>R</kbd> robot emri</span><span><kbd>N</kbd> gece görüşü</span><span><kbd>M</kbd> sesi kapat</span><span><kbd>F2</kbd> kalite</span><span><kbd>F12</kbd> foto modu</span></div>';
   cmdEl.innerHTML = h + '</div></div>';
@@ -2679,7 +2678,6 @@ function drawCmd() {
   cmdEl.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { pending.merchant = +b.dataset.m; setTimeout(drawCmd, 200); });
   cmdEl.querySelectorAll('[data-v]').forEach(b => b.oninput = () => { AUD.vol[b.dataset.v] = +b.value; saveAudio(); });
   cmdEl.querySelectorAll('[data-s]').forEach(b => b.oninput = () => localStorage.setItem('cs_sens', b.value));
-  cmdEl.querySelectorAll('[data-leek]').forEach(b => b.onclick = () => { leekN++; sfx('hit'); if (leekN >= 5) { leekN = 0; toggleMiku(); } drawCmd(); });
   cmdEl.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { setQuality((quality + 1) % 3); drawCmd(); });
 }
 function showCards() {
@@ -3113,7 +3111,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'Tab'].includes(k)) e.preventDefault();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-G.miku = !!localStorage.getItem('cs_miku'); G.tps = G.miku; let mikuSelf = null;
+G.miku = false; G.tps = false; localStorage.removeItem('cs_miku'); let mikuSelf = null;
 function toggleMiku() { G.miku = !G.miku; localStorage.setItem('cs_miku', G.miku ? '1' : ''); G.tps = G.miku; if (mikuSelf) mikuSelf.g.visible = false; toast(G.miku ? 'Gizli karakter Nova açıldı! (T: kamera: arka / ön / birinci şahıs)' : 'Nova kapandı', 4); if (G.miku) sfx('wave'); }
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
