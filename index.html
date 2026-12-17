@@ -2407,10 +2407,12 @@ async function netHost() {
   NET.peer = new Peer('csdef-' + NET.code, window.PEER_CFG || {}); toast('Oda açılıyor...', 3);
   NET.peer.on('open', () => { toast('Oda kodu: ' + NET.code + '  (arkadaşına ver)', 12); });
   NET.peer.on('error', e => toast('Bağlantı hatası: ' + e.type, 5));
+  NET.peer.on('disconnected', () => { try { NET.peer.reconnect(); } catch (e) { } });
   NET.peer.on('connection', c => {
     if (NET.conn) { c.close(); return; } NET.conn = c;
     c.on('open', () => { pyJoin(); toast('Arkadaşın katıldı!', 4); });
-    c.on('data', d => { if (d && d.t === 'in') pyGuest(d.mf, d.ms, d.fire, d.yaw, d.w, d.ab, d.use || 0, d.buy || '', d.place || '', d.craft || '', d.diplo || '', d.merchant ?? -1, d.order || '', d.card ?? -1, d.night || 0); });
+    c.on('error', e => toast('Bağlantı hatası: ' + (e.type || e), 4));
+    c.on('data', d => { if (d && d.t === 'ping') { try { c.send({ t: 'pong', n: d.n }); } catch (e) { } return; } if (d && d.t === 'in') { const cl = v => Math.max(-1, Math.min(1, +v || 0)); d.mf = cl(d.mf); d.ms = cl(d.ms); if (!isFinite(d.yaw)) d.yaw = 0; pyGuest(d.mf, d.ms, d.fire, d.yaw, d.w, d.ab, d.use || 0, d.buy || '', d.place || '', d.craft || '', d.diplo || '', d.merchant ?? -1, d.order || '', d.card ?? -1, d.night || 0); }});
     c.on('close', () => { NET.conn = null; NET.other = null; try { pyLeave(); } catch (e) { } toast('Arkadaşın ayrıldı', 4); });
   });
 }
@@ -2418,12 +2420,14 @@ async function netJoin(code) {
   code = (code || '').trim().toUpperCase(); if (code.length < 4) { toast('Oda kodunu yaz', 3); return; }
   try { await loadPeerJS(); } catch (e) { toast(e.message, 5); return; }
   NET.role = 'guest'; NET.peer = new Peer(window.PEER_CFG || {}); toast('Bağlanılıyor...', 5);
-  NET.peer.on('error', e => toast('Bağlantı hatası: ' + e.type, 5));
+  NET.peer.on('error', e => toast('Bağlantı hatası: ' + e.type + (e.type === 'peer-unavailable' ? ' (oda kodu yanlış ya da oda kapalı)' : ''), 6));
+  NET.peer.on('disconnected', () => { try { NET.peer.reconnect(); } catch (e) { } });
   NET.peer.on('open', () => {
     const c = NET.peer.connect('csdef-' + code, { reliable: true, serialization: 'json' }); NET.conn = c;
     c.on('open', () => { audioInit(); $('title').style.display = 'none'; G.mode = 'guest'; NET.first = true; toast('Bağlandı!', 3); });
-    c.on('data', d => { if (!d || d.t !== 's') return; if (NET.first) { NET.first = false; S = guestView(d.s); Object.assign(G, { state: 'play', yaw: Math.PI, pitch: 0, tut: 0, acc: 0, banner: null, lastCore: S.chp, lastPhp: S.php, fade: 0 }); lockPointer(); } else { const n = performance.now(); NET.gap = NET.gap ? NET.gap * .9 + (n - NET.lastRx) * .1 : 66; NET.snap = d.s; } NET.lastRx = performance.now(); });
-    c.on('close', () => { toast('Bağlantı koptu', 5); G.mode = null; G.state = 'title'; $('title').style.display = 'flex'; NET.conn = null; });
+    c.on('error', e => toast('Bağlantı hatası: ' + (e.type || e), 4)); NET.ping = 0; NET.lastRx = performance.now(); clearInterval(NET.pi); NET.pi = setInterval(() => { try { c.send({ t: 'ping', n: performance.now() }); } catch (e) { } }, 2000);
+    c.on('data', d => { if (d && d.t === 'pong') { NET.ping = Math.round(performance.now() - d.n); return; } if (!d || d.t !== 's') return; if (NET.first) { NET.first = false; S = guestView(d.s); Object.assign(G, { state: 'play', yaw: Math.PI, pitch: 0, tut: 0, acc: 0, banner: null, lastCore: S.chp, lastPhp: S.php, fade: 0 }); lockPointer(); } else { const n = performance.now(); NET.gap = NET.gap ? NET.gap * .9 + (n - NET.lastRx) * .1 : 66; NET.snap = d.s; } NET.lastRx = performance.now(); });
+    c.on('close', () => { clearInterval(NET.pi); toast('Bağlantı koptu. Odaya tekrar katılabilirsin', 6); G.mode = null; G.state = 'title'; $('title').style.display = 'flex'; NET.conn = null; });
   });
 }
 function netHostSend(now) {   // her karede: olayları biriktir, 50 ms'de bir gönder
@@ -2921,7 +2925,8 @@ function drawHud() {
     Object.keys(K.res_names).forEach((k, i) => { const y = 48 + i * 26, c = RES_COL[k]; hx.save(); hx.translate(35, y + 10); hx.rotate(Math.PI / 4); hx.fillStyle = css(c); hx.fillRect(-5, -5, 10, 10); hx.restore();
       T(K.res_names[k], 50, y, 18, css(c)); T(String(S.res[k]), 232, y, 20, '#fff', { bold: true, align: 'right' }); });
     drawRadar(130, H - 135, 105);
-    if (NET.conn) T(`${fps} FPS` + (G.mode === 'guest' ? ` · paket ${NET.gap | 0} ms` : ' · coop'), 14, 140, 14, 'rgba(200,230,255,.7)');
+    if (G.mode === 'guest' && performance.now() - (NET.lastRx || 0) > 3500) { panel(cx - 170, 100, 340, 36, .8); T('Bağlantı zayıf / veri gelmiyor…', cx, 108, 18, '#ffb070', { bold: true, align: 'center' }); }
+    if (NET.conn) T(`${fps} FPS` + (G.mode === 'guest' ? ` · ping ${NET.ping | 0} ms · paket ${NET.gap | 0} ms` : ' · coop'), 14, 140, 14, 'rgba(200,230,255,.7)');
     panel(cx - 190, H - 82, 380, 66); T('CAN', cx - 180, H - 78, 16, '#ff7878', { bold: true }); bar(cx - 180, H - 56, 360, 14, S.php / S.pmax, '#eb4646'); T(String(S.php | 0), cx + 180, H - 78, 16, '#fff', { align: 'right' });
     T(S.loc === 'yuzey' ? K.weapons[S.weapon] : 'KAZMA  (sol tık: kaz)', cx, H - 38, 16, S.loc === 'yuzey' ? '#b4e6ff' : '#ffd28c', { align: 'center' });
     const items = [['G', 'Bomba', 3, true, 12], ['SHIFT', 'Atılma', 0, S.lv.dash > 0, 8], ['Q', 'Hava', 1, S.lv.hava > 0, 25], ['F', 'Zaman', 2, S.lv.zaman > 0, 30]].reverse();
