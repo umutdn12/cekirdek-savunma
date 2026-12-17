@@ -2588,7 +2588,7 @@ function showCards() {
   if (!S.cards.length) { cardsEl.style.display = 'none'; cardsEl.dataset.k = ''; return; }
   if (cardsEl.dataset.k === S.cards.join()) return; cardsEl.dataset.k = S.cards.join(); cardsEl.style.display = 'flex'; try { document.exitPointerLock(); } catch (e) { } G.shop = true;
   cardsEl.innerHTML = S.cards.map((c, i) => `<div class="c" data-i="${i}"><b style="font-size:19px;color:#7fe0ff">ŞAFAK KARTI</b><br><br>${K.cards[c].replace('%d', 'para')}</div>`).join('');
-  cardsEl.querySelectorAll('.c').forEach(el => el.onclick = () => { pending.card = +el.dataset.i; cardsEl.style.display = 'none'; cardsEl.dataset.k = ''; G.shop = false; sfx('buy'); lockPointer(); });
+  cardsEl.querySelectorAll('.c').forEach(el => el.onclick = () => { pending.card = +el.dataset.i; cardsEl.style.display = 'none'; G.shop = false; sfx('buy'); lockPointer(); });
 }
 // minimap + görev takibi (HUD tuvaline eklenir)
 function drawHud2() {
