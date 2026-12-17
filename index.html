@@ -123,6 +123,8 @@ FIRE_RANGE = 70.0
 RESPAWN_T = 5.0
 DAY_T = 80.0
 MINE_HALF = 54.0
+SHAFT = (0.0, -44.0)      # maden kuyusu: E ile bir alt kata iner (3 kat)
+MAX_DEPTH = 3
 MINE_ENTRANCE = (-9.0, 0.0)
 MINE_START = (0.0, 46.0)
 WALL_R = 1.6
@@ -344,6 +346,7 @@ class Enemy:
         return self.kind == "hayalet" and (self.age % 4.0) > 2.5
 
 class Sim:
+    mine_depth = 1    # eski kayıtlar için varsayılan
     def __init__(self, seed=0, raids=True, diff="normal"):
         self.diff = diff if diff in DIFFS else "normal"
         self.rng = random.Random(seed)
@@ -371,7 +374,7 @@ class Sim:
         self.res = {"demir": 0, "kristal": 0, "hucre": 0}
         self.mined = 0
         self.total_money = 0.0
-        self.nodes = []
+        self.nodes = []; self.mine_depth = 1
         self.miners = []
         self.events = []
         self.walls = []
@@ -964,17 +967,17 @@ class Sim:
 
     # ---------- maden ----------
     def gen_mine(self):
-        self.nodes = []
-        det = 0.04 * self.lv["dedektor"]
-        self.cave_mobs = []; self.falls = []; self.fall_t = 14.0; self.mob_t = 18.0; self.mine_combo = 0.0
-        for _ in range(60 + self.wave + 6 * self.lv["derin_damar"]):
+        self.nodes = []; d_ = self.mine_depth
+        det = 0.04 * self.lv["dedektor"] + 0.05 * (d_ - 1)
+        self.cave_mobs = []; self.falls = []; self.fall_t = 14.0; self.mob_t = 18.0 / d_; self.mine_combo = 0.0
+        for _ in range(60 + self.wave + 6 * self.lv["derin_damar"] + 14 * (d_ - 1)):
             for _ in range(20):
                 x, z = self.rng.uniform(-50, 50), self.rng.uniform(-50, 38)
                 if all(math.hypot(x - n[0], z - n[1]) > 3 for n in self.nodes): break
             r = self.rng.random()
             t = "hucre" if r < 0.06 + det else "kristal" if r < 0.36 + det else "demir"
-            if self.rng.random() < 0.05 + 0.04 * self.lv["derin_damar"]: t = "altin"
-            hp = {"demir": 2.5, "kristal": 4.0, "hucre": 6.0, "altin": 5.0}[t]
+            if self.rng.random() < 0.05 + 0.04 * self.lv["derin_damar"] + 0.06 * (d_ - 1): t = "altin"
+            hp = {"demir": 2.5, "kristal": 4.0, "hucre": 6.0, "altin": 5.0}[t] * (1 + 0.25 * (d_ - 1))
             self.nodes.append([x, z, t, hp, hp])
         self.miners = [[0.0, 46.0, None] for _ in range(self.lv["madenci"])]
 
@@ -1009,9 +1012,9 @@ class Sim:
             if f[2] <= 0:
                 self.falls.remove(f); self.events.append(("rockfall", f[0], f[1]))
                 if math.hypot(self.px - f[0], self.pz - f[1]) < 3.2: self.hurt_player(18 + self.wave)
-        if self.mob_t <= 0 and len(self.cave_mobs) < 8 + self.wave // 2:
+        if self.mob_t <= 0 and len(self.cave_mobs) < (8 + self.wave // 2) * self.mine_depth:
             self.mob_t = self.rng.uniform(12, 22); a = self.rng.uniform(0, 2 * math.pi)
-            self.cave_mobs.append([math.cos(a) * 44, math.sin(a) * 44, 12 + 2 * self.wave])
+            self.cave_mobs.append([math.cos(a) * 44, math.sin(a) * 44, (12 + 2 * self.wave) * (1 + 0.5 * (self.mine_depth - 1))])
         for m in self.cave_mobs:
             dx, dz = self.px - m[0], self.pz - m[1]; d = math.hypot(dx, dz) or 1
             if d > 1.3: m[0] += dx / d * 4.2 * dt; m[1] += dz / d * 4.2 * dt
@@ -1069,8 +1072,12 @@ class Sim:
             self.spos = (self.px, self.pz); self.loc = "maden"
             self.px, self.pz = MINE_START; self.yaw = -math.pi / 2
             self.events.append(("enter_mine",))
+        elif self.loc == "maden" and math.hypot(self.px - SHAFT[0], self.pz - SHAFT[1]) < USE_DIST + 1.5 and self.mine_depth < MAX_DEPTH:
+            self.mine_depth += 1; self.gen_mine(); self.px, self.pz = MINE_START; self.yaw = -math.pi / 2
+            self.events.append(("deeper", self.mine_depth))
         elif self.loc == "maden" and math.hypot(self.px - MINE_START[0], self.pz - MINE_START[1]) < USE_DIST:
-            self.leave_mine()
+            if self.mine_depth > 1: self.mine_depth -= 1; self.gen_mine(); self.px, self.pz = MINE_START[0], MINE_START[1] - 4; self.events.append(("deeper", self.mine_depth))
+            else: self.leave_mine()
 
     def leave_mine(self):
         self.loc = "yuzey"; self.px, self.pz = MINE_ENTRANCE[0] + 3.5, MINE_ENTRANCE[1]
@@ -1210,7 +1217,7 @@ class Sim:
             self.money += b; self.total_money += b
             self.money *= 1 + 0.03 * self.lv["faiz"]
             self.php = self.pmax
-            self.gen_mine(); self.build_base(); self.gen_chests(); self.new_quests()
+            self.mine_depth = 1; self.gen_mine(); self.build_base(); self.gen_chests(); self.new_quests()
             for st in self.fs.values(): st["weak"] = max(0, st["weak"] - 1)
             if self.wave % 2 == 0: self.merchant = {"x": 14.0, "z": -6.0}; self.events.append(("merchant_arrives",))
             if self.wave % 10 == 0: self.travel()
@@ -1552,7 +1559,7 @@ def static():
         "ach": {"ilk_kan": "İlk kan", "avci100": "100 düşman avı", "boss_avci": "Dev avcısı", "baskinci": "Baskıncı", "usta_madenci": "Usta madenci", "gece10": "10. geceye ulaş",
                 "zengin": "5000 para kazan", "kasif": "3 sandık aç", "mimar": "20 yükseltme", "evcil": "İlk evcil dostun"}, "res_names": S.RES_NAMES, "weapons": S.WEAPONS,
         "c": {"DAY_T": S.DAY_T, "COMPUTER": list(S.COMPUTER_POS), "MINE_ENTRANCE": list(S.MINE_ENTRANCE),
-              "MINE_START": list(S.MINE_START), "USE_DIST": S.USE_DIST, "ARENA": S.ARENA, "MINE_HALF": S.MINE_HALF,
+              "MINE_START": list(S.MINE_START), "SHAFT": list(S.SHAFT), "USE_DIST": S.USE_DIST, "ARENA": S.ARENA, "MINE_HALF": S.MINE_HALF,
               "DT": S.DT, "FIRE_RANGE": S.FIRE_RANGE, "BASE_X": S.BASE_X, "BASE_Z": S.BASE_Z, "MAP_MIN": S.MAP_MIN, "GATES": [list(g) for g in S.GATES], "ARENA": S.ARENA,
               "CORE_R": S.CORE_R, "LANES": [a for a in S.LANES], "WORLDS": S.WORLDS, "FACTION": S.FACTION}})
 
@@ -1584,7 +1591,7 @@ def snap():
          "nodes": [list(n) for n in g.nodes], "miners": [[m[0], m[1], (m[2][0] if m[2] else None), (m[2][1] if m[2] else None)] for m in g.miners],
          "miners_n": len(g.miners), "lv": g.lv, "over": g.over, "kills": g.kills, "stats": g.stats, "mined": g.mined,
          "total_money": g.total_money, "tp": [list(p) for p in g.turret_positions()], "respawn": g.respawn,
-         "timeslow": g.timeslow, "mod": g.mod, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "mobs": [[m[0], m[1], m[2]] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "combo": g.mine_combo, "world": g.world, "wname": S.WORLDS[g.world % len(S.WORLDS)],
+         "timeslow": g.timeslow, "mod": g.mod, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "mobs": [[m[0], m[1], m[2]] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "combo": g.mine_combo, "world": g.world, "depth": g.mine_depth, "wname": S.WORLDS[g.world % len(S.WORLDS)],
          "out": [[o["x"], o["z"], o["lvl"], 1 if o["alive"] else 0, o["fac"]] for o in g.outposts], "chests": [list(c) for c in g.chests], "wild": [list(p) for p in g.wild_pets], "pets": g.pets,
          "bw": [[w[0], w[1], w[2], w[3], 1 if w[4] else 0] for w in g.bwalls], "quests": g.quests, "ach": sorted(g.ach), "cards": g.cards, "fs": g.fs, "merchant": g.merchant,
          "g": ([g.guest["px"], g.guest["pz"], g.guest["yaw"], g.guest["php"], g.guest["weapon"], g.guest["loc"]] if getattr(g, "guest", None) else None), "elite": [id(e) for e in g.enemies if e.elite], "stun": [id(e) for e in g.enemies if e.stun_t > 0], "ev": ACC["ev"], "near_pc": g.near_computer()}
@@ -2124,7 +2131,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), skyMat); sky.f
 // ---- ortam (gün/gece) — game.py make_env ile aynı
 function makeEnv(S, t, title) {
   if (S.loc === 'maden' && !title) return { cave: true, sunDir: [0, 1, 0], moonDir: [0, 1, 0], sunCol: [0, 0, 0], skyAmb: [.16, .14, .16], gndAmb: [.08, .065, .06],
-    fog: [.045, .038, .04], fogDen: .013, zenith: [0, 0, 0], horizon: [0, 0, 0], sunTint: [0, 0, 0], day: 0 };
+    fog: [.045 + .03 * (S.depth - 1), .038, .04 - .01 * (S.depth - 1)], fogDen: .013 + .004 * (S.depth - 1), zenith: [0, 0, 0], horizon: [0, 0, 0], sunTint: [0, 0, 0], day: 0 };
   let day = 0, u = .5;
   if (!(S.phase === 'gece' || title)) { u = 1 - S.day_t / K.DAY_T; day = smooth(0, .2, u) * smooth(1, .8, u); }
   const ang = Math.PI * clamp(u, 0, 1);
@@ -2329,6 +2336,12 @@ const dyn = {};            // animasyonlu nesne referansları
     for (let k = 0; k < 3; k++) P(g, 'dia', [(k - 1) * .35, h * .5, R() * .3], [.3 + R() * .2, h, .3 + R() * .2], c, { emi: c, cast: false, rot: [R() * .4 - .2, 0, R() * .4 - .2] }); }
   const l1 = new THREE.PointLight(0x66ff99, 8, 32, 1.5); l1.position.set(0, 4.5, 20.5); cv.add(l1);
   for (const gx of [-14, 0, 14]) { const l = new THREE.PointLight(0xff9a40, 7, 30, 1.5); l.position.set(gx, 5, 0); cv.add(l); }
+  { const sf = new THREE.Group(); sf.position.set(0, 0, -44); cave.add(sf);                // maden kuyusu
+    P(sf, 'cyl', [0, .15, 0], [5.4, .3, 5.4], [.12, .1, .09]); P(sf, 'cyl', [0, .32, 0], [3.8, .1, 3.8], [0, 0, 0], { cast: false });
+    dyn.shaftGlow = P(sf, 'tor', [0, .4, 0], [2.0, 2.0, 2.0], [0, 0, 0], { emi: [1, .55, .15], cast: false, rot: [Math.PI / 2, 0, 0] });
+    for (const sd of [1, -1]) { P(sf, 'box', [sd * 2.4, 1.6, 0], [.4, 3.2, .4], [.28, .2, .12]); P(sf, 'box', [0, 3.2, 0], [5.2, .35, .4], [.28, .2, .12]); }
+    P(sf, 'box', [0, 2.7, 0], [3.4, .5, .06], [0, 0, 0], { emi: [1, .8, .2], cast: false });
+    const sl = new THREE.PointLight(0xff9a40, 18, 22, 1.6); sl.position.set(0, 2.4, 0); sf.add(sl); }
   dyn.oreLights = []; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1.6); cave.add(l); dyn.oreLights.push(l); }
 })();
 
@@ -2810,6 +2823,7 @@ function handleEvents(evs) {
     else if (k === 'wallhit') spark(ev[1], 1.2, ev[2], 1, [1, .8, .5], 3, .1, .2);
     else if (k === 'walldown') explosion(ev[1], ev[2], 2, [.6, .55, .5]);
     else if (k === 'spike') spark(ev[1], .4, ev[2], 6, [1, .5, .2], 5, .1, .3);
+    else if (k === 'deeper') { G.fade = .9; FX.shake = .5; G.banner = ['MADEN KAT ' + ev[1], ev[1] === 3 ? 'En derin kat: çok cevher, çok tehlike' : ev[1] === 2 ? 'Daha zengin damarlar, daha çok canavar' : 'Üst kat', 4, [1, .8, .4]]; sfx('wave'); }
     else if (k === 'buy') { const u = ev[1], br = K.upgrades[u] ? K.upgrades[u][0] : '', col = BR_COL[br] || [.4, 1, .9];
       spark(K.COMPUTER[0] - .4, 3, 0, 20, [.4, 1, .9], 5, .12, .8, 2); sfx('buy'); setTimeout(() => sfx('wave'), 90);
       FX.flash = Math.max(FX.flash, .45); FX.shake = Math.max(FX.shake, .25);
@@ -3004,7 +3018,9 @@ function drawHud() {
     let hint = null;
     if (S.loc === 'yuzey') { if (S.near_pc) hint = '[E]  Bilgisayar — yükseltme al' + (S.phase === 'gun' ? '  /  geceyi erken başlat' : '');
       else if (S.phase === 'gun' && Math.hypot(S.px - K.MINE_ENTRANCE[0], S.pz - K.MINE_ENTRANCE[1]) < K.USE_DIST) hint = '[E]  Madene in'; }
-    else if (Math.hypot(S.px - K.MINE_START[0], S.pz - K.MINE_START[1]) < K.USE_DIST) hint = '[E]  Yukarı çık';
+    else if (S.depth < 3 && Math.hypot(S.px - K.SHAFT[0], S.pz - K.SHAFT[1]) < K.USE_DIST + 1.5) hint = `[E]  Daha derine in (Kat ${S.depth + 1}/3 · daha çok cevher, daha çok canavar)`;
+    else if (Math.hypot(S.px - K.MINE_START[0], S.pz - K.MINE_START[1]) < K.USE_DIST) hint = S.depth > 1 ? `[E]  Bir üst kata çık (Kat ${S.depth - 1}/3)` : '[E]  Yukarı çık';
+    if (S.loc === 'maden') T(`MADEN · KAT ${S.depth}/3`, W / 2, 84, 15, ['#cfe', '#ffd27a', '#ff8a6a'][S.depth - 1] || '#fff', { bold: true, align: 'center' });
     if (hint) T(hint, cx, H * .62, 24, '#fff', { bold: true, align: 'center' });
     if (S.php <= 0) T(`YIKILDIN — ${Math.max(0, S.respawn).toFixed(0)} sn sonra dirileceksin`, cx, H * .4, 30, '#ff5a50', { bold: true, align: 'center' });
     if (G.banner) { const [txt, sub, life, c] = G.banner; const a = life < .6 ? life / .6 : clamp((4.5 - life) / .4 + .2, 0, 1); hx.globalAlpha = clamp(a, 0, 1);
