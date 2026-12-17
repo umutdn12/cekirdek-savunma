@@ -37,16 +37,22 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Sego
 #tip{position:fixed;display:none;width:250px;background:rgba(4,10,16,.97);border:1px solid rgba(130,220,255,.8);padding:10px 12px;font-size:15px;line-height:1.5;z-index:9;pointer-events:none}
 #fps{position:fixed;right:10px;bottom:4px;font-size:13px;color:rgba(255,255,255,.4);pointer-events:none}
 
-#title{background:rgba(0,0,0,.55)}
-.tcard{background:rgba(10,14,18,.82);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:34px 44px 26px;max-width:min(560px,92vw);text-align:left}
-.tlogo{display:none}
-#title h1{font-size:min(9vw,56px);font-weight:700;margin:0;color:#fff;text-shadow:none;letter-spacing:.04em}
-#title h2{font-size:min(4vw,20px);font-weight:500;margin:2px 0 12px;letter-spacing:.3em;color:#8fb8c8}
-.tsub{margin:0 0 22px;font-size:16px;color:#b8c4cc}
-.trow{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
-.tsep{margin:18px 0 6px;color:#7d8d96;font-size:12px;letter-spacing:.12em}.tsep:before,.tsep:after{display:none}
-#codein{font:600 16px inherit;padding:9px;width:120px;text-transform:uppercase;text-align:center;border-radius:4px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.4);color:#fff;outline:none}#codein:focus{border-color:#8cf}
-.tkeys{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:18px;color:#7d8d96;font-size:12.5px}.tkeys b{color:#cfd8de;font-weight:600;margin-right:3px}
+#title{background:radial-gradient(ellipse at 50% 40%,#0a223055,#000c 75%)}
+.tcard{background:linear-gradient(160deg,rgba(14,28,40,.78),rgba(6,12,20,.86));border:1px solid rgba(120,220,255,.28);border-radius:22px;padding:34px 46px 26px;box-shadow:0 20px 80px #000a,0 0 60px rgba(40,180,255,.12),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(10px);animation:tin .8s cubic-bezier(.2,.9,.3,1) both;max-width:min(680px,92vw)}
+@keyframes tin{from{opacity:0;transform:translateY(24px) scale(.97)}}
+.tlogo{font-size:46px;color:#52e4ff;text-shadow:0 0 28px #19b6ff;animation:glow 3s ease-in-out infinite}
+@keyframes glow{50%{text-shadow:0 0 50px #5ff;transform:scale(1.06)}}
+#title h1{font-size:min(10vw,84px);font-weight:800;margin:0;background:linear-gradient(#e8fdff,#4fd8ff 60%,#1a7fc0);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:.1em;text-shadow:none;filter:drop-shadow(0 0 22px rgba(30,170,255,.55))}
+#title h2{font-size:min(4.4vw,30px);font-weight:600;margin:2px 0 14px;letter-spacing:.8em;color:#9fe9ff;padding-left:.8em}
+.tsub{margin:0 0 22px;font-size:19px;color:#ffe3a4}
+.trow{display:flex;gap:10px;justify-content:center;align-items:center;margin:10px 0;flex-wrap:wrap}
+.tsep{display:flex;align-items:center;gap:12px;margin:20px 0 8px;color:#7fb4c8;font-size:12.5px;letter-spacing:.2em}.tsep:before,.tsep:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(120,200,230,.4),transparent)}
+#codein{font:700 20px inherit;padding:11px;width:130px;text-transform:uppercase;text-align:center;border-radius:12px;border:1px solid rgba(100,200,255,.4);background:rgba(8,20,30,.85);color:#dff;outline:none}#codein:focus{border-color:#5fe0ff;box-shadow:0 0 14px rgba(80,220,255,.4)}
+.tkeys{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:20px;color:#8fb0c0;font-size:13.5px}.tkeys b{color:#e8fbff;background:rgba(255,255,255,.1);padding:2px 7px;border-radius:6px;margin-right:4px;font-size:12px}
+#title .btn{background:linear-gradient(#1c3c4c,#102632);border:1px solid rgba(120,220,255,.45);border-radius:12px;font-size:17px;letter-spacing:.04em;padding:12px 26px;box-shadow:0 4px 14px #0007;transition:transform .12s,box-shadow .2s,filter .2s}
+#title .btn:hover{transform:translateY(-2px);filter:brightness(1.25);box-shadow:0 8px 22px #0009,0 0 18px rgba(80,210,255,.35)}
+#title .btn.pri{background:linear-gradient(#2fc8f0,#1678b8);border-color:#9ff;font-size:21px;padding:14px 44px;text-shadow:0 1px 3px #0006}#title .btn.sm{font-size:13.5px;padding:8px 16px;opacity:.85}
+.tcard{text-align:center}
 .btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.28);border-radius:4px;color:#fff;font-size:15px;font-weight:600;padding:10px 20px;cursor:pointer;margin:3px;pointer-events:auto;font-family:inherit}
 .btn:hover{background:rgba(255,255,255,.2)}
 .btn.pri{background:#2a7fb0;border-color:#2a7fb0;font-size:17px;padding:12px 30px}.btn.pri:hover{background:#3592c6}.btn.sm{font-size:12.5px;padding:7px 12px;opacity:.8}
@@ -57,9 +63,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Sego
 <canvas id="hud"></canvas>
 <div id="fps"></div>
 <div id="loading" class="ov"><div style="font-size:30px;font-weight:700;color:#78f0ff">ÇEKİRDEK SAVUNMA</div><div id="loadmsg" style="margin-top:14px;color:#9ab">Yükleniyor…</div><div class="bar"><i></i></div></div>
-<div id="title" class="ov"><div class="tcard"><h1>ÇEKİRDEK</h1><h2>SAVUNMA</h2>
+<div id="title" class="ov"><div class="tcard"><div class="tlogo">⬡</div><h1>ÇEKİRDEK</h1><h2>SAVUNMA</h2>
 <p class="tsub">Gündüz madende cevher çıkar. Gece çekirdeği savun.</p>
-<div class="trow"><button class="btn pri" id="startbtn">YENİ OYUN</button><button class="btn" id="contbtn" style="display:none">KAYITLI OYUNA DEVAM</button></div>
+<div class="trow"><button class="btn pri" id="startbtn">▶ YENİ OYUN</button><button class="btn" id="contbtn" style="display:none">KAYITLI OYUNA DEVAM</button></div>
 <div class="tsep"><span>CO-OP · ARKADAŞINLA OYNA</span></div>
 <div class="trow"><button class="btn" id="hostbtn">ODA AÇ</button><input id="codein" placeholder="ODA KODU" maxlength="6"><button class="btn" id="joinbtn">KATIL</button></div>
 <div class="trow"><button class="btn sm" id="fsbtn">TAM EKRAN (F)</button></div>
@@ -2676,6 +2682,11 @@ function setQuality(q) {
 }
 
 // ===================== OLAYLAR (game.py handle_events) =====================
+const _mw = new THREE.Vector3();
+function ownMuzzle(x, z, yaw) {   // kendi atışlarında çıkış noktası: silah namlusunun ucu
+  if (S.loc !== 'yuzey' || Math.hypot(x - S.px, z - S.pz) > 1.5 || !weaponRoot.visible || G.state === 'title') return null;
+  const w = ['rifle', 'shot', 'laser', 'laser', 'shot'][S.weapon]; muzzle.position.set(w === 'shot' ? 1.95 : 1.8, -.5, .5);
+  camera.updateMatrixWorld(true); weaponRoot.updateWorldMatrix(true, true); return muzzle.getWorldPosition(_mw).toArray(); }
 function handleEvents(evs) {
   const px = S.px, pz = S.pz, yawv = G.yaw;
   for (const ev of evs) {
@@ -2684,12 +2695,12 @@ function handleEvents(evs) {
       const mx = x + Math.cos(yaw) * 1.3 - Math.sin(yaw) * .27, mz = z + Math.sin(yaw) * 1.3 + Math.cos(yaw) * .27;
       const ex = x + Math.cos(yaw) * dist, ez = z + Math.sin(yaw) * dist, hit = dist < K.FIRE_RANGE - .01 || (pellet && dist < 27.9);
       const ey = hit ? 1.1 : 1.7 + Math.sin(G.pitch) * dist;
-      beam([mx, 1.4, mz], [ex, ey, ez], pellet ? [1, .7, .3] : [.4, 1, 1], .07, pellet ? .025 : .045);
+      const om = ownMuzzle(x, z, yaw); beam(om || [mx, 1.4, mz], [ex, ey, ez], pellet ? [1, .7, .3] : [.4, 1, 1], .07, pellet ? .025 : .045);
       if (hit) spark(ex, ey, ez, 3, [1, .8, .5], 4, .08, .25);
       if (Math.hypot(x - S.px, z - S.pz) < 1.5) { G.recoil = pellet ? 1.6 : 1; G.fireFlash = .05; }
        FX.dl.push({ x: mx, y: 1.4, z: mz, c: [.8, .9, 1], rad: 12, life: .06, max: .06 }); sfx(pellet ? 'shot2' : 'shot'); }
     else if (k === 'beam') { const [, x, z, yaw, dist] = ev; const ex = x + Math.cos(yaw) * dist, ez = z + Math.sin(yaw) * dist;
-      beam([x + Math.cos(yaw) * 1.3 - Math.sin(yaw) * .27, 1.4, z + Math.sin(yaw) * 1.3 + Math.cos(yaw) * .27], [ex, 1.2, ez], [1, .2, .15], .05, .07); G.fireFlash = .05; if (dist < 44) spark(ex, 1.2, ez, 2, [1, .5, .3], 3, .1, .2); }
+      beam(ownMuzzle(x, z, yaw) || [x + Math.cos(yaw) * 1.3 - Math.sin(yaw) * .27, 1.4, z + Math.sin(yaw) * 1.3 + Math.cos(yaw) * .27], [ex, 1.2, ez], [1, .2, .15], .05, .07); G.fireFlash = .05; if (dist < 44) spark(ex, 1.2, ez, 2, [1, .5, .3], 3, .1, .2); }
     else if (k === 'hit') { const [, x, z, d] = ev; spark(x, 1, z, 4, [1, .75, .35], 4.5, .09, .3); number(x, 2.1, z, String(d | 0), [1, .95, .8], 20); FX.hitmark = 1; sfx('hit'); }
     else if (k === 'crit') { const [, x, z] = ev; number(x, 2.7, z, 'KRİTİK!', [1, .85, .1], 28); spark(x, 1.2, z, 8, [1, .9, .2], 6, .12, .4); }
     else if (k === 'kill') { const [, kind, x, z] = ev; const col = EN_COL[kind] || [1, .5, .2], big = { boss: 8, tank: 3, havan: 2, zirhli: 1.5 }[kind] || 1;
@@ -3025,6 +3036,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 
 // ===================== MENÜLER =====================
 function setPause(p) { if (G.state === 'over') return; G.state = p ? 'pause' : 'play'; $('pause').style.display = p ? 'flex' : 'none'; if (!p) lockPointer(); else try { document.exitPointerLock(); } catch (e) { } }
@@ -3032,9 +3044,10 @@ $('resume').onclick = () => setPause(false); $('restart').onclick = () => { $('p
 $('qbtn').onclick = () => setQuality((quality + 1) % 3);
 $('startbtn').onclick = () => startGame(); $('againbtn').onclick = () => startGame();
 async function startGame() {
+  if (G.mode === 'guest') { toast('Yeniden başlatmayı oda sahibi yapar', 3); return; }
   audioInit();
   $('title').style.display = 'none'; $('over').style.display = 'none'; $('pause').style.display = 'none'; closeShopQuiet();
-  pyNew(Math.floor(Math.random() * 1e9), G.diff || 'normal'); S = JSON.parse(pyStep(0, 0, 0, 0, Math.PI, -1, 0, 0, 0, '', ''));
+  pyNew(Math.floor(Math.random() * 1e9), G.diff || 'normal'); if (G.mode !== 'guest' && NET.role === 'host' && NET.conn && NET.conn.open) { try { pyJoin(); } catch (e) { } } S = JSON.parse(pyStep(0, 0, 0, 0, Math.PI, -1, 0, 0, 0, '', ''));
   Object.assign(G, { state: 'play', yaw: Math.PI, pitch: 0, tut: 16, banner: null, acc: 0, lastCore: S.chp, lastPhp: S.php, fade: 0 });
   for (const [, e] of pools.ents) e.root.removeFromParent(); pools.ents.clear(); FX.parts.length = 0; FX.beams.length = 0; FX.nums.length = 0; FX.rings.length = 0;
   for (const [, g] of pools.nodes) g.removeFromParent(); pools.nodes.clear();
@@ -3074,7 +3087,7 @@ function frame(now) {
   if (G.state === 'play') {
     if (G.mode === 'guest') {
       const mf = ((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)), ms = ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)); netGuestSend(now, G.shop ? 0 : mf, G.shop ? 0 : ms);
-      if (NET.snap) { const raw = NET.snap; NET.snap = null; S = guestView(raw); handleEvents(S.ev); if (NET.first) { NET.first = false; Object.assign(G, { state: 'play', tut: 0, acc: 0, lastCore: S.chp, lastPhp: S.php }); lockPointer(); } G.svx = S.px; G.svz = S.pz; G.svloc = S.loc; if (G.gpx === undefined) { G.gpx = S.px; G.gpz = S.pz; } }
+      if (NET.snap) { const raw = NET.snap; NET.snap = null; S = guestView(raw); handleEvents(S.ev); if (NET.first) { NET.first = false; Object.assign(G, { state: 'play', tut: 0, acc: 0, lastCore: S.chp, lastPhp: S.php }); lockPointer(); } if (G.lastWave !== undefined && S.wave < G.lastWave) { G.gpx = undefined; G.lastCore = S.chp; G.lastPhp = S.php; } G.lastWave = S.wave; G.svx = S.px; G.svz = S.pz; G.svloc = S.loc; if (G.gpx === undefined) { G.gpx = S.px; G.gpz = S.pz; } }
       if (G.svx !== undefined) { // istemci tahmini: kendi hareketini hemen uygula, sunucuya yumuşakça yaklaş
         if (G.gloc !== G.svloc || Math.hypot(G.svx - G.gpx, G.svz - G.gpz) > 4) { G.gpx = G.svx; G.gpz = G.svz; } G.gloc = G.svloc;
         const m = Math.hypot(mf, ms) || 1, sp = 7 * (1 + .1 * (S.lv.hiz || 0)) * (G.shop || S.php <= 0 ? 0 : 1) / m, c = Math.cos(G.yaw), sn = Math.sin(G.yaw);
