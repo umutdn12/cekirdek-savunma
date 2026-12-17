@@ -36,12 +36,36 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Sego
 #nightbtn{background:#781e1e}
 #tip{position:fixed;display:none;width:250px;background:rgba(4,10,16,.97);border:1px solid rgba(130,220,255,.8);padding:10px 12px;font-size:15px;line-height:1.5;z-index:9;pointer-events:none}
 #fps{position:fixed;right:10px;bottom:4px;font-size:13px;color:rgba(255,255,255,.4);pointer-events:none}
+
+#title{background:radial-gradient(ellipse at 50% 40%,#0a223055,#000c 75%)}
+.tcard{background:linear-gradient(160deg,rgba(14,28,40,.78),rgba(6,12,20,.86));border:1px solid rgba(120,220,255,.28);border-radius:22px;padding:34px 46px 26px;box-shadow:0 20px 80px #000a,0 0 60px rgba(40,180,255,.12),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(10px);animation:tin .8s cubic-bezier(.2,.9,.3,1) both;max-width:min(680px,92vw)}
+@keyframes tin{from{opacity:0;transform:translateY(24px) scale(.97)}}
+.tlogo{font-size:46px;color:#52e4ff;text-shadow:0 0 28px #19b6ff;animation:glow 3s ease-in-out infinite}
+@keyframes glow{50%{text-shadow:0 0 50px #5ff;transform:scale(1.06)}}
+#title h1{font-size:min(10vw,84px);font-weight:800;margin:0;background:linear-gradient(#e8fdff,#4fd8ff 60%,#1a7fc0);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:.1em;text-shadow:none;filter:drop-shadow(0 0 22px rgba(30,170,255,.55))}
+#title h2{font-size:min(4.4vw,30px);font-weight:600;margin:2px 0 14px;letter-spacing:.8em;color:#9fe9ff;padding-left:.8em}
+.tsub{margin:0 0 22px;font-size:19px;color:#ffe3a4}
+.trow{display:flex;gap:10px;justify-content:center;align-items:center;margin:10px 0;flex-wrap:wrap}
+.tsep{display:flex;align-items:center;gap:12px;margin:20px 0 8px;color:#7fb4c8;font-size:12.5px;letter-spacing:.2em}.tsep:before,.tsep:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(120,200,230,.4),transparent)}
+#codein{font:700 20px inherit;padding:11px;width:130px;text-transform:uppercase;text-align:center;border-radius:12px;border:1px solid rgba(100,200,255,.4);background:rgba(8,20,30,.85);color:#dff;outline:none}#codein:focus{border-color:#5fe0ff;box-shadow:0 0 14px rgba(80,220,255,.4)}
+.tkeys{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:20px;color:#8fb0c0;font-size:13.5px}.tkeys b{color:#e8fbff;background:rgba(255,255,255,.1);padding:2px 7px;border-radius:6px;margin-right:4px;font-size:12px}
+.btn{background:linear-gradient(#1c3c4c,#102632);border:1px solid rgba(120,220,255,.45);border-radius:12px;color:#fff;font-size:17px;font-weight:700;letter-spacing:.04em;padding:12px 26px;cursor:pointer;margin:4px;pointer-events:auto;font-family:inherit;transition:transform .12s,box-shadow .2s,filter .2s;box-shadow:0 4px 14px #0007}
+.btn:hover{transform:translateY(-2px);filter:brightness(1.25);box-shadow:0 8px 22px #0009,0 0 18px rgba(80,210,255,.35)}.btn:active{transform:none}
+.btn.pri{background:linear-gradient(#2fc8f0,#1678b8);border-color:#9ff;font-size:21px;padding:14px 44px;text-shadow:0 1px 3px #0006}.btn.sm{font-size:13.5px;padding:8px 16px;opacity:.85}
+#pause{background:radial-gradient(ellipse,rgba(4,12,20,.78),rgba(0,0,0,.88));backdrop-filter:blur(6px)}#pause h1{letter-spacing:.2em;font-weight:800;color:#bff3ff}
+#pause .help{background:rgba(10,24,34,.7);border:1px solid rgba(120,220,255,.2);border-radius:14px;padding:12px 24px;line-height:1.9;font-size:16px}
+#over{background:radial-gradient(ellipse,rgba(60,6,6,.7),rgba(10,0,0,.92));backdrop-filter:blur(5px)}#over h1{letter-spacing:.14em;font-weight:800;text-shadow:0 0 30px #f33}
 </style></head><body>
 <canvas id="hud"></canvas>
 <div id="fps"></div>
 <div id="loading" class="ov"><div style="font-size:30px;font-weight:700;color:#78f0ff">ÇEKİRDEK SAVUNMA</div><div id="loadmsg" style="margin-top:14px;color:#9ab">Yükleniyor…</div><div class="bar"><i></i></div></div>
-<div id="title" class="ov"><h1>ÇEKİRDEK</h1><h2>SAVUNMA</h2><div style="font-size:24px;color:#ffe6a0;margin-bottom:26px">Gündüz madende cevher çıkar, gece çekirdeği savun.</div>
-<button class="btn" id="contbtn" style="display:none">KAYITLI OYUNA DEVAM</button><div style="margin:10px"><button class="btn" id="hostbtn">CO-OP: ODA AÇ</button> <input id="codein" placeholder="ODA KODU" maxlength="6" style="font-size:20px;padding:10px;width:130px;text-transform:uppercase;text-align:center;border-radius:6px;border:1px solid #2a6a88;background:#0b1822;color:#dff"> <button class="btn" id="joinbtn">KATIL</button></div><button class="btn" id="fsbtn">TAM EKRAN (F)</button><button class="btn" id="startbtn">YENİ OYUN (Enter)</button><div style="margin-top:18px;color:#bcd;font-size:18px">WASD · Fare · Sol tık · E · 1/2/3 · Shift/Q/F/G · ESC</div></div>
+<div id="title" class="ov"><div class="tcard"><div class="tlogo">⬡</div><h1>ÇEKİRDEK</h1><h2>SAVUNMA</h2>
+<p class="tsub">Gündüz madende cevher çıkar. Gece çekirdeği savun.</p>
+<div class="trow"><button class="btn pri" id="startbtn">▶ YENİ OYUN</button><button class="btn" id="contbtn" style="display:none">⟲ KAYITLI OYUNA DEVAM</button></div>
+<div class="tsep"><span>CO-OP · ARKADAŞINLA OYNA</span></div>
+<div class="trow"><button class="btn" id="hostbtn">ODA AÇ</button><input id="codein" placeholder="ODA KODU" maxlength="6"><button class="btn" id="joinbtn">KATIL</button></div>
+<div class="trow"><button class="btn sm" id="fsbtn">⛶ TAM EKRAN (F)</button></div>
+<div class="tkeys"><span><b>WASD</b> hareket</span><span><b>FARE</b> bakış/ateş</span><span><b>E</b> etkileşim</span><span><b>1-5</b> silah</span><span><b>C</b> komuta</span><span><b>ESC</b> duraklat</span></div></div></div>
 <div id="pause" class="ov"><h1 style="font-size:54px;margin:0">DURAKLATILDI</h1>
 <div class="help">WASD hareket · Fare bakış · Sol tık ateş/kaz · 1/2/3 silah (tüfek, pompalı, lazer)<br>E bilgisayar / maden / merdiven · Shift atılma · Q hava saldırısı · F zaman · G bomba<br>B duvar (6 demir) · V diken (4 demir) · F2 kalite · M ses<br>Fare kilitlenmezse: sağ tuşu basılı tutarak bak</div>
 <button class="btn" id="fsbtn2">TAM EKRAN (F)</button><button class="btn" id="resume">DEVAM ET</button><button class="btn" id="restart">YENİDEN BAŞLA</button><button class="btn" id="qbtn">KALİTE: <span id="qlabel">Yüksek</span></button></div>
@@ -2806,8 +2830,15 @@ function T(s, x, y, size = 18, col = '#fff', o = {}) {
   if (o.shadow !== false) { hx.fillStyle = 'rgba(0,0,0,.65)'; hx.fillText(s, x + 1.5, y + 1.5); }
   hx.fillStyle = col; hx.fillText(s, x, y); return hx.measureText(s).width;
 }
-function panel(x, y, w, h, a = .66) { hx.fillStyle = `rgba(6,12,18,${a})`; hx.fillRect(x, y, w, h); hx.strokeStyle = 'rgba(120,200,230,.28)'; hx.lineWidth = 1; hx.strokeRect(x + .5, y + .5, w, h); }
-function bar(x, y, w, h, f, col) { hx.fillStyle = 'rgba(10,16,22,.8)'; hx.fillRect(x, y, w, h); hx.fillStyle = col; hx.fillRect(x, y, w * clamp(f, 0, 1), h); hx.strokeStyle = 'rgba(255,255,255,.25)'; hx.strokeRect(x + .5, y + .5, w, h); }
+function rr(x, y, w, h, r) { hx.beginPath(); hx.moveTo(x + r, y); hx.arcTo(x + w, y, x + w, y + h, r); hx.arcTo(x + w, y + h, x, y + h, r); hx.arcTo(x, y + h, x, y, r); hx.arcTo(x, y, x + w, y, r); hx.closePath(); }
+function panel(x, y, w, h, a = .66, r = 12) { const g = hx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, `rgba(16,30,42,${a + .1})`); g.addColorStop(1, `rgba(5,10,16,${a + .08})`);
+  hx.save(); hx.shadowColor = 'rgba(0,0,0,.45)'; hx.shadowBlur = 14; hx.shadowOffsetY = 3; rr(x, y, w, h, r); hx.fillStyle = g; hx.fill(); hx.restore();
+  rr(x + .5, y + .5, w - 1, h - 1, r); hx.strokeStyle = 'rgba(130,215,245,.3)'; hx.lineWidth = 1; hx.stroke();
+  hx.beginPath(); hx.moveTo(x + r, y + 1.5); hx.lineTo(x + w - r, y + 1.5); hx.strokeStyle = 'rgba(255,255,255,.14)'; hx.stroke(); }
+function bar(x, y, w, h, f, col) { f = clamp(f, 0, 1); const r = h / 2; rr(x, y, w, h, r); hx.fillStyle = 'rgba(4,9,14,.85)'; hx.fill();
+  if (f > 0) { const fw = Math.max(h, w * f); hx.save(); rr(x, y, w, h, r); hx.clip(); const g = hx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#fff8'); g.addColorStop(.35, col); g.addColorStop(1, col);
+    hx.fillStyle = col; hx.shadowColor = col; hx.shadowBlur = 10; hx.fillRect(x, y, fw, h); hx.shadowBlur = 0; hx.fillStyle = g; hx.globalAlpha = .55; hx.fillRect(x, y, fw, h); hx.globalAlpha = 1; hx.restore(); }
+  rr(x + .5, y + .5, w - 1, h - 1, r); hx.strokeStyle = 'rgba(255,255,255,.22)'; hx.lineWidth = 1; hx.stroke(); }
 const _pv = new THREE.Vector3();
 function proj(x, y, z) { _pv.set(x, y, z).project(camera); return { x: (_pv.x * .5 + .5) * W, y: (-_pv.y * .5 + .5) * H, vis: _pv.z < 1 }; }
 
@@ -2885,9 +2916,9 @@ function drawHud() {
     T(S.loc === 'yuzey' ? K.weapons[S.weapon] : 'KAZMA  (sol tık: kaz)', cx, H - 38, 16, S.loc === 'yuzey' ? '#b4e6ff' : '#ffd28c', { align: 'center' });
     const items = [['G', 'Bomba', 3, true, 12], ['SHIFT', 'Atılma', 0, S.lv.dash > 0, 8], ['Q', 'Hava', 1, S.lv.hava > 0, 25], ['F', 'Zaman', 2, S.lv.zaman > 0, 30]].reverse();
     items.forEach(([key, nm, idx, ok, mx], i) => { const bx = W - 20 - 78 * (i + 1) + 8, by = H - 90, cd = S.cds[idx];
-      hx.fillStyle = ok ? 'rgba(6,12,18,.75)' : 'rgba(6,12,18,.43)'; hx.fillRect(bx, by, 70, 70); hx.strokeStyle = ok ? 'rgba(120,220,255,.5)' : 'rgba(120,220,255,.15)'; hx.strokeRect(bx + .5, by + .5, 70, 70);
+      panel(bx, by, 70, 70, ok ? .7 : .35, 14);
       hx.globalAlpha = ok ? 1 : .35; T(key, bx + 35, by + 6, 15, '#fff', { bold: true, align: 'center' }); T(nm, bx + 35, by + 28, 15, '#c8e6ff', { align: 'center' }); hx.globalAlpha = 1;
-      if (ok && cd > 0) { hx.fillStyle = 'rgba(0,0,0,.6)'; hx.fillRect(bx, by, 70, 70 * cd / mx); T(cd.toFixed(0), bx + 35, by + 44, 20, '#fff', { bold: true, align: 'center' }); }
+      if (ok && cd > 0) { hx.save(); rr(bx, by, 70, 70, 14); hx.clip(); hx.fillStyle = 'rgba(0,0,0,.6)'; hx.fillRect(bx, by, 70, 70 * cd / mx); hx.restore(); T(cd.toFixed(0), bx + 35, by + 44, 20, '#fff', { bold: true, align: 'center' }); }
       else if (!ok) T('kilitli', bx + 35, by + 48, 13, 'rgba(255,255,255,.4)', { align: 'center' }); });
     T('1-5 silah · C komuta paneli · R robot emri · B duvar · V diken · Y mayın', W - 20, H - 114, 14, 'rgba(200,220,235,.75)', { align: 'right' });
     if (S.phase === 'gun' && S.loc === 'yuzey' && S.preview) { const pv = Object.entries(S.preview).sort((a, b) => Object.keys(K.enemies).indexOf(a[0]) - Object.keys(K.enemies).indexOf(b[0])); const w = 230, h = 40 + 22 * pv.length;
