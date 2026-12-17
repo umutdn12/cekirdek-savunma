@@ -251,7 +251,7 @@ _u("gemi_hangar", "Gemi", "Hangar", "gemi_atolye", 3, 228, "+1 savaş robotu")
 _u("ofke", "Yetenek", "Öfke", None, 5, 80, "Canın azken hasar artar")
 
 def upgrade_cost(uid, level, sim=None):
-    c = UPGRADES[uid][4] * (1.45 ** level)
+    c = UPGRADES[uid][4] * (1.6 ** level)
     if sim: c *= 0.95 ** sim.lv["indirim"]
     return int(c)
 
@@ -673,7 +673,7 @@ class Sim:
     def wave_composition(self, n):
         """(tür -> adet) önizleme; start_wave aynı sırayı kullanır."""
         rng = random.Random(n * 7919)
-        budget = (8 + 4.4 * n ** 1.28) * {"kalabalik": 1.3, "kanay": 1.7}.get(mod_for(n), 1.0)
+        budget = (10 + 5.2 * n ** 1.3) * {"kalabalik": 1.3, "kanay": 1.7}.get(mod_for(n), 1.0)
         pool = [k for k in ENEMY_IDS if k != "boss" and ENEMIES[k][6] <= n]
         q = []
         while budget > 0:
@@ -713,7 +713,7 @@ class Sim:
     def spawn(self, kind, x=None, z=None):
         hp, sp, dps, rng, r, rew, _, arm, _, _ = ENEMIES[kind]
         n = self.wave
-        hpm = 1 + 0.17 * (n - 1) + 0.004 * (n - 1) ** 2
+        hpm = 1 + 0.25 * (n - 1) + 0.006 * (n - 1) ** 2
         if x is None:
             a = self.rng.choice(LANES) + self.rng.uniform(-0.12, 0.12)
             x, z = SPAWN_R * math.cos(a), SPAWN_R * math.sin(a)
@@ -1432,18 +1432,18 @@ class Sim:
         if L["gemi_top"] and self.mod != "karanlik":
             self.ship_cd -= dt
             if self.ship_cd <= 0:
-                self.ship_cd = 2.6 / (1 + 0.25 * L["gemi_reaktor"])
-                e = self.nearest(0, 0, 40 + 10 * L["gemi_radar"])
+                self.ship_cd = 3.8 / (1 + 0.15 * L["gemi_reaktor"])
+                e = self.nearest(0, 0, 36 + 6 * L["gemi_radar"])
                 if e:
                     for sx, sz in ((BASE_X - 1, BASE_Z - 1), (BASE_X - 1, MAP_MIN + 1)):
                         self.events.append(("shiptop", sx, sz, e.x, e.z))
-                    self.splash(e.x, e.z, 3, 40 * L["gemi_top"] * (1 + 0.08 * self.wave))
+                    self.splash(e.x, e.z, 3, 16 * L["gemi_top"] ** 0.8 * (1 + 0.03 * self.wave))
         n = L["taret"] if self.mod != "karanlik" else 0
         if n:
             self.turret_cd -= dt
             if self.turret_cd <= 0:
-                self.turret_cd = 0.4 / (1 + 0.25 * L["taret_atis"])
-                td = 5 * (1 + 0.3 * L["taret_hasar"])
+                self.turret_cd = 0.6 / (1 + 0.15 * L["taret_atis"])
+                td = 4 * (1 + 0.2 * L["taret_hasar"])
                 for (tx, tz) in self.turret_positions():
                     e = self.nearest(tx, tz, 28)
                     if e:
@@ -1484,7 +1484,11 @@ class Sim:
 
     def turret_positions(self):
         n = self.lv["taret"]
-        return [(5 * math.cos(i * 2 * math.pi / n + 0.7), 5 * math.sin(i * 2 * math.pi / n + 0.7)) for i in range(n)]
+        out = []   # çeyrek düzlemde şeritlere bakan yay: yarıçap 11-17, açı 10°-80°
+        for i in range(n):
+            a = math.radians(10 + 70 * ((i * 0.618) % 1.0)); r_ = 11 + 3 * (i % 3)
+            out.append((r_ * math.cos(a), r_ * math.sin(a)))
+        return out
 
     def observe(self, k=8):
         """Sabit uzunlukta sayı listesi. Konumlar oyuncu çerçevesinde (ileri/sağ)/50."""
@@ -2908,7 +2912,7 @@ function drawHud() {
 
 // ===================== MAĞAZA (DOM) =====================
 const shopEl = $('shop'), tipEl = $('tip');
-const upCost = (u, l) => Math.floor(K.upgrades[u][4] * Math.pow(1.45, l) * Math.pow(.95, S.lv.indirim));
+const upCost = (u, l) => Math.floor(K.upgrades[u][4] * Math.pow(1.6, l) * Math.pow(.95, S.lv.indirim));
 const resCost = (u, l) => { const r = { demir: 2 + 2 * l }; if (l >= 2) r.kristal = 2 * (l - 1); if (K.upgrades[u][3] <= 3) r.hucre = 1 + l; return r; };
 const isLocked = (u) => { const p = K.upgrades[u][2]; return !!(p && S.lv[p] < 1); };
 const canBuy = (u) => { if (isLocked(u)) return false; const l = S.lv[u]; if (l >= K.upgrades[u][3] || S.money < upCost(u, l)) return false; const rc = resCost(u, l); return Object.keys(rc).every(k => S.res[k] >= rc[k]); };
