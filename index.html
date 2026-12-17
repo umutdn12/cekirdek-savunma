@@ -1790,6 +1790,25 @@ function humanoid(o) {
   if (wp === 'shield') { P(g, 'box', [.62, hip + .55, 0], [.1, 1.15, .85], plate, { metal: .9 }); P(g, 'box', [.68, hip + .55, 0], [.02, 1, .7], [0, 0, 0], { emi: sc(acc, .45) }); }
   return { g, legs, arms, swing, T };
 }
+const TEAL = [.1, .78, .8], TEALD = [.05, .45, .5];
+function mikuModel() {   // Hatsune Miku tarzı prosedürel karakter: turkuaz çift kuyruk, siyah-turkuaz kıyafet
+  const m = humanoid({ body: [.04, .04, .06], plate: [.05, .62, .66], acc: [.3, 1, 1], weapon: 'rifle', swing: .6 }), T = m.T, torso = .62, hy = torso + .2; m.tails = [];
+  P(T, 'sph', [-.02, hy + .06, 0], [.37, .33, .37], TEAL, { emi: sc(TEAL, .12) });             // saç tepesi
+  P(T, 'box', [.17, hy - .02, 0], [.1, .22, .36], TEAL);                                        // kâkül
+  P(T, 'box', [.2, hy - .02, 0], [.03, .1, .26], [.95, .85, .8]);                               // yüz
+  for (const sd of [1, -1]) {
+    const tj = J(T, [-.05, hy + .08, sd * .3]); m.tails.push(tj);
+    P(tj, 'sph', [0, 0, 0], [.12, .12, .12], [.04, .04, .06]);                                  // toka
+    P(tj, 'cyl', [0, -.65, sd * .06], [.17, 1.3, .17], TEAL, { emi: sc(TEAL, .15) });
+    P(tj, 'sph', [0, -1.35, sd * .07], [.16, .3, .16], TEALD);
+  }
+  P(T, 'box', [.16, torso * .82, 0], [.04, .22, .14], TEAL, { emi: sc(TEAL, .5) });             // kravat
+  P(T, 'cyl', [0, torso * .08, 0], [.5, .2, .66], [.03, .03, .05]);                             // etek
+  P(m.arms[0], 'cyl', [0, -.45, 0], [.15, .12, .15], TEAL); P(m.arms[1], 'cyl', [0, -.45, 0], [.15, .12, .15], TEAL);   // kol bantları
+  for (const l of m.legs) P(l, 'cyl', [0, -.05, 0], [.22, .1, .22], TEAL);
+  return m;
+}
+const animMiku = (m, ph, t) => { animHuman(m, ph); if (m.tails) m.tails.forEach((j, i) => { j.rotation.z = .12 + Math.sin(t * 2.2 + i) * .1 + Math.sin(ph) * .08; j.rotation.x = Math.sin(t * 1.7 + i * 2) * .06; }); };
 function animHuman(m, ph, mult = 1) {
   m.legs[0].rotation.z = Math.sin(ph) * m.swing; m.legs[1].rotation.z = Math.sin(ph + Math.PI) * m.swing;
   m.arms[0].rotation.z = -Math.sin(ph) * m.swing * .9; m.arms[1].rotation.z = -Math.sin(ph + Math.PI) * m.swing * .9;
@@ -2412,7 +2431,7 @@ async function netHost() {
     if (NET.conn) { c.close(); return; } NET.conn = c;
     c.on('open', () => { pyJoin(); toast('Arkadaşın katıldı!', 4); });
     c.on('error', e => toast('Bağlantı hatası: ' + (e.type || e), 4));
-    c.on('data', d => { if (d && d.t === 'ping') { try { c.send({ t: 'pong', n: d.n }); } catch (e) { } return; } if (d && d.t === 'in') { const cl = v => Math.max(-1, Math.min(1, +v || 0)); d.mf = cl(d.mf); d.ms = cl(d.ms); if (!isFinite(d.yaw)) d.yaw = 0; pyGuest(d.mf, d.ms, d.fire, d.yaw, d.w, d.ab, d.use || 0, d.buy || '', d.place || '', d.craft || '', d.diplo || '', d.merchant ?? -1, d.order || '', d.card ?? -1, d.night || 0); }});
+    c.on('data', d => { if (d && d.t === 'ping') { try { c.send({ t: 'pong', n: d.n }); } catch (e) { } return; } if (d && d.t === 'in') { NET.otherMk = d.mk ? 1 : 0; const cl = v => Math.max(-1, Math.min(1, +v || 0)); d.mf = cl(d.mf); d.ms = cl(d.ms); if (!isFinite(d.yaw)) d.yaw = 0; pyGuest(d.mf, d.ms, d.fire, d.yaw, d.w, d.ab, d.use || 0, d.buy || '', d.place || '', d.craft || '', d.diplo || '', d.merchant ?? -1, d.order || '', d.card ?? -1, d.night || 0); }});
     c.on('close', () => { NET.conn = null; NET.other = null; try { pyLeave(); } catch (e) { } toast('Arkadaşın ayrıldı', 4); });
   });
 }
@@ -2432,12 +2451,12 @@ async function netJoin(code) {
 }
 function netHostSend(now) {   // her karede: olayları biriktir, 50 ms'de bir gönder
   if (!NET.conn || NET.role !== 'host' || !NET.conn.open) return; NET.buf.push(...S.ev);
-  if (now - NET.last < 66) return; NET.last = now; const o = Object.assign({}, S, { ev: NET.buf }); NET.buf = [];
+  if (now - NET.last < 66) return; NET.last = now; const o = Object.assign({}, S, { ev: NET.buf, mk: G.miku ? 1 : 0 }); NET.buf = [];
   try { NET.conn.send({ t: 's', s: o }); } catch (e) { }
 }
 function netGuestSend(now, mf, ms) {
   if (!NET.conn || !NET.conn.open || now - NET.inLast < 33 && !Object.keys(pending).length) return; NET.inLast = now;
-  try { NET.conn.send({ t: 'in', mf, ms, fire: mouseDown ? 1 : 0, yaw: G.yaw, w: pending.weapon ?? -1, ab: pending.ability || 0, use: pending.use ? 1 : 0, buy: pending.buy || '', place: pending.place || '', craft: pending.craft || '', diplo: pending.diplo || '', merchant: pending.merchant ?? -1, order: pending.order || '', card: pending.card ?? -1, night: pending.night ? 1 : 0 }); } catch (e) { } pending = {};
+  try { NET.conn.send({ t: 'in', mf, ms, fire: mouseDown ? 1 : 0, yaw: G.yaw, w: pending.weapon ?? -1, ab: pending.ability || 0, use: pending.use ? 1 : 0, buy: pending.buy || '', place: pending.place || '', craft: pending.craft || '', diplo: pending.diplo || '', merchant: pending.merchant ?? -1, order: pending.order || '', card: pending.card ?? -1, night: pending.night ? 1 : 0, mk: G.miku ? 1 : 0 }); } catch (e) { } pending = {};
 }
 function guestView(raw) {   // misafir için: kendi konumunu ve ev sahibini ayır
   const g = raw.g; if (!g) return raw; const v = Object.assign({}, raw);
@@ -2450,9 +2469,10 @@ function syncOther(dt, t) {
   if (G.mode === 'guest' && S.hx !== undefined) { ox = S.hx; oz = S.hz; oyaw = S.hyaw; }
   else if (NET.role === 'host' && S.g) { ox = S.g[0]; oz = S.g[1]; oyaw = S.g[2]; }
   if (ox === null) { if (otherAv) otherAv.g.visible = false; return; }
-  if (!otherAv) { otherAv = humanoid({ body: [.08, .2, .3], plate: [.2, .55, .8], acc: CYAN, weapon: 'rifle', swing: .6 }); scene.add(otherAv.g); NET.prev = [ox, oz]; }
+  const wantMk = G.mode === 'guest' ? !!S.mk : !!NET.otherMk; if (otherAv && otherAv.mk !== wantMk) { otherAv.g.removeFromParent(); otherAv = null; }
+  if (!otherAv) { otherAv = wantMk ? mikuModel() : humanoid({ body: [.08, .2, .3], plate: [.2, .55, .8], acc: CYAN, weapon: 'rifle', swing: .6 }); otherAv.mk = wantMk; scene.add(otherAv.g); NET.prev = [ox, oz]; }
   const mv = Math.hypot(ox - NET.prev[0], oz - NET.prev[1]); NET.prev = [ox, oz]; if (mv > .01) NET.ph += dt * 9;
-  otherAv.g.visible = true; otherAv.g.position.set(ox, 0, oz); otherAv.g.rotation.y = -oyaw; animHuman(otherAv, NET.ph);
+  otherAv.g.visible = true; otherAv.g.position.set(ox, 0, oz); otherAv.g.rotation.y = -oyaw; if (otherAv.mk) animMiku(otherAv, NET.ph, t); else animHuman(otherAv, NET.ph);
 }
 
 // ===================== EFEKTLER =====================
@@ -2576,6 +2596,7 @@ const toastEl = document.createElement('div'); toastEl.id = 'toast'; document.bo
 let toastT = 0; function toast(s, d = 3) { toastEl.textContent = s; toastT = d; }
 let cmdTab = 'robot', cmdOpen = false;
 const PEACE = { savas: 'SAVAŞ', ateskes: 'ATEŞKES', baris: 'BARIŞ', ittifak: 'İTTİFAK' };
+let leekN = 0;
 function openCmd(tab) { if (tab) cmdTab = tab; cmdOpen = true; G.shop = true; cmdEl.style.display = 'flex'; try { document.exitPointerLock(); } catch (e) { } drawCmd(); }
 function closeCmd() { cmdOpen = false; G.shop = false; cmdEl.style.display = 'none'; lockPointer(); }
 const act = (label, desc, cost, why, attr) => `<div class="row${why ? ' off' : ''}"><div class="rt"><b>${label}</b><span>${desc}</span><em>${cost}</em>${why ? `<u>${why}</u>` : ''}</div><button ${why ? 'disabled' : ''} ${attr}>${why ? 'Yapılamaz' : 'Yap'}</button></div>`;
@@ -2606,6 +2627,7 @@ function drawCmd() {
   if (cmdTab === 'gorev') h += '<p class="lead">Günlük görevler (tamamlayınca para ve enerji hücresi)</p>' + S.quests.map(q => `<div class="row ${q.done ? 'sel' : ''}"><div class="rt"><b>${q.name}</b><span>${q.got}/${q.n}</span></div><b>${q.done ? '✔ Tamam' : q.reward + ' para'}</b></div>`).join('') + '<p class="lead">Başarımlar</p>' + Object.entries(K.ach).map(([k, n]) => `<div class="row ${S.ach.includes(k) ? 'sel' : ''}"><div class="rt"><b>${n}</b></div><b>${S.ach.includes(k) ? '✔' : '—'}</b></div>`).join('');
   if (cmdTab === 'ayar') h += ['master:Genel ses', 'sfx:Efekt sesi', 'music:Müzik', 'amb:Ortam sesi'].map(s => { const [k, n] = s.split(':'); return `<div class="row"><div class="rt"><b>${n}</b></div><input type="range" min="0" max="1" step=".05" value="${AUD.vol[k]}" data-v="${k}"></div>`; }).join('') +
     `<div class="row"><div class="rt"><b>Fare hassasiyeti</b></div><input type="range" min=".2" max="2.5" step=".05" value="${+localStorage.getItem('cs_sens') || 1}" data-s="1"></div>` +
+    `<div class="row"><div class="rt"><b>Pırasa</b><span>${leekN ? leekN + '/5' : 'Bir pırasa. Sadece pırasa.'}</span></div><button data-leek="1" style="font-size:22px">🥬</button></div>` +
     `<div class="row"><div class="rt"><b>Grafik kalitesi</b><span>${['Düşük', 'Orta', 'Yüksek'][quality]}</span></div><button data-q="1">Değiştir</button></div>` +
     '<p class="lead">Kontroller</p><div class="keys"><span><kbd>WASD</kbd> hareket</span><span><kbd>Fare</kbd> nişan · sol tık ateş</span><span><kbd>1-5</kbd> silah</span><span><kbd>Shift</kbd> atılma</span><span><kbd>Q</kbd> hava saldırısı</span><span><kbd>F</kbd> zaman</span><span><kbd>G</kbd> bomba</span><span><kbd>X</kbd> kubbe</span><span><kbd>Z</kbd> EMP</span><span><kbd>B</kbd> duvar · <kbd>V</kbd> diken · <kbd>Y</kbd> mayın</span><span><kbd>E</kbd> kullan/bilgisayar/sandık/evcil/araç</span><span><kbd>C</kbd> bu panel</span><span><kbd>R</kbd> robot emri</span><span><kbd>N</kbd> gece görüşü</span><span><kbd>M</kbd> sesi kapat</span><span><kbd>F2</kbd> kalite</span><span><kbd>F12</kbd> foto modu</span></div>';
   cmdEl.innerHTML = h + '</div></div>';
@@ -2616,6 +2638,7 @@ function drawCmd() {
   cmdEl.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { pending.merchant = +b.dataset.m; setTimeout(drawCmd, 200); });
   cmdEl.querySelectorAll('[data-v]').forEach(b => b.oninput = () => { AUD.vol[b.dataset.v] = +b.value; saveAudio(); });
   cmdEl.querySelectorAll('[data-s]').forEach(b => b.oninput = () => localStorage.setItem('cs_sens', b.value));
+  cmdEl.querySelectorAll('[data-leek]').forEach(b => b.onclick = () => { leekN++; sfx('hit'); if (leekN >= 5) { leekN = 0; toggleMiku(); } drawCmd(); });
   cmdEl.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { setQuality((quality + 1) % 3); drawCmd(); });
 }
 function showCards() {
@@ -3037,6 +3060,7 @@ addEventListener('keydown', (e) => {
   if (k === 'Escape') { if (G.shop) closeShop(); else if (G.state === 'play') setPause(true); else if (G.state === 'pause') setPause(false); return; }
   if (k === 'F2') { setQuality((quality + 1) % 3); e.preventDefault(); return; }
   if (k === 'KeyF' && (G.state !== 'play' || G.shop)) { toggleFS(); return; }
+  if (k === 'KeyT' && G.miku) { G.tps = !G.tps; return; }
   if (k === 'KeyM') { muted = !muted; applyVol(); return; }
   if (G.state !== 'play') return;
   if (G.shop) { if (cmdOpen && (k === 'KeyC' || k === 'KeyE')) closeCmd(); else if (k === 'KeyE' && !cmdOpen) closeShop(); return; }
@@ -3048,6 +3072,8 @@ addEventListener('keydown', (e) => {
   if (['Space', 'Tab'].includes(k)) e.preventDefault();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
+G.miku = !!localStorage.getItem('cs_miku'); G.tps = G.miku; let mikuSelf = null;
+function toggleMiku() { G.miku = !G.miku; localStorage.setItem('cs_miku', G.miku ? '1' : ''); G.tps = G.miku; if (mikuSelf) mikuSelf.g.visible = false; toast(G.miku ? '♪ Miku modu açıldı! (T: kamera)' : 'Miku modu kapandı', 4); if (G.miku) sfx('wave'); }
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 
@@ -3087,6 +3113,13 @@ function showOver() { try { localStorage.removeItem(SAVEK); } catch (e) { } refr
 }
 
 // ===================== ANA DÖNGÜ =====================
+function syncSelf(dt, t) {   // Miku modunda kendi karakterini üçüncü şahıs kamerada göster
+  const on = G.miku && G.tps && G.state !== 'title' && S.php > 0;
+  if (!on) { if (mikuSelf) mikuSelf.g.visible = false; return; }
+  if (!mikuSelf) { mikuSelf = mikuModel(); scene.add(mikuSelf.g); G.sp = [G.px, G.pz]; }
+  const mv = Math.hypot(G.px - G.sp[0], G.pz - G.sp[1]); G.sp = [G.px, G.pz]; G.sph = (G.sph || 0) + (mv > .004 ? dt * 9 : 0);
+  mikuSelf.g.visible = true; mikuSelf.g.position.set(G.px, 0, G.pz); mikuSelf.g.rotation.y = -G.yaw; animMiku(mikuSelf, G.sph, t);
+}
 let hudOff = false, last = performance.now(), fpsT = 0, fpsN = 0, fps = 0;
 const eyeV = new THREE.Vector3();
 function frame(now) {
@@ -3137,13 +3170,14 @@ function frame(now) {
     if (Math.hypot(G.px - S.px, G.pz - S.pz) > 5) { G.px = S.px; G.pz = S.pz; }
     eye = [G.px + rnd(-sh, sh), 1.7 + G.bobY + rnd(-sh, sh), G.pz + rnd(-sh, sh)]; G.eye = eye;
     const cp = Math.cos(G.pitch); look = [eye[0] + Math.cos(G.yaw) * cp, eye[1] + Math.sin(G.pitch), eye[2] + Math.sin(G.yaw) * cp];
+    if (G.tps && G.miku && S.php > 0) { const d = 4.2, lift = 1.1 + Math.max(0, -G.pitch) * 2; eye = [eye[0] - Math.cos(G.yaw) * cp * d - Math.sin(G.yaw) * .6, Math.max(.5, eye[1] - Math.sin(G.pitch) * d + lift * .5), eye[2] - Math.sin(G.yaw) * cp * d + Math.cos(G.yaw) * .6]; look = [G.px + Math.cos(G.yaw) * 6, 1.6 + Math.sin(G.pitch) * 6, G.pz + Math.sin(G.yaw) * 6]; }
   }
   camera.position.set(eye[0], eye[1], eye[2]); camera.fov = title ? 62 : 76; camera.updateProjectionMatrix(); camera.lookAt(look[0], look[1], look[2]);
   const env = makeEnv(S, G.t, title); G.env = env;
   applyEnv(env, camera.position, G.t, title ? [0, 0] : [S.px * .55, S.pz * .55]);
-  syncWorld(dt, G.t); syncWorld2(dt, G.t); syncOther(dt, G.t); audioTick(dt, S, G); syncEnemies(dt, G.t, eye);
+  syncWorld(dt, G.t); syncWorld2(dt, G.t); syncOther(dt, G.t); syncSelf(dt, G.t); audioTick(dt, S, G); syncEnemies(dt, G.t, eye);
   // silah
-  weaponRoot.visible = !title; if (!title) {
+  weaponRoot.visible = !title && !(G.tps && G.miku); if (!title) {
     const w = S.loc === 'maden' ? 'pick' : ['rifle', 'shot', 'laser', 'laser', 'shot'][S.weapon];
     for (const k in WP) if (WP[k].isGroup) WP[k].visible = k === w;
     const g = WP[w]; if (w === 'pick') { g.position.set(.8, -.75, .5); WP.pickH.rotation.z = -.5 + G.swing; WP.pickH.rotation.x = .2; } else g.position.set(1 - G.recoil * .1, -.5 + G.recoil * .02, .5);
