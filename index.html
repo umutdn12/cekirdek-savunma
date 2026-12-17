@@ -2389,7 +2389,7 @@ function buildShip() {
   // uçurum kayaları (x<-16, z<-16)
   const rm = mat(rockC, { rough: 1, metal: 0, flat: true }); let a = 11; const R = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
   for (let i = 0; i < 90; i++) { const along = -30 + i * 2.8, s = 7 + R() * 8;
-    for (const [x, z] of [[-26 - R() * 8, along], [along, -26 - R() * 8]]) { const m = new THREE.Mesh(GEO.rock, rm); m.position.set(x, s * .25, z); m.scale.set(s, s * (.8 + R()), s); m.rotation.y = R() * 6; m.castShadow = true; surface.add(m); } }
+    for (const [x, z] of [[-26 - R() * 8, along], [along, -26 - R() * 8]]) { const m = new THREE.Mesh(GEO.rock, rm); m.position.set(x, s * .25, z); m.scale.set(s, s * (.8 + R()), s); m.rotation.y = R() * 6; m.castShadow = Math.hypot(x, z) < 70; m.matrixAutoUpdate = false; m.updateMatrix(); surface.add(m); } }
   // harabeler + kayalar + tepeler (sabit tohum)
   const rm2 = mat([.14, .13, .12], { rough: .95, metal: 0, flat: true });
   for (let i = 0; i < 110; i++) { const x = 25 + R() * 170, z = 25 + R() * 170; if (Math.hypot(x, z) > 196) continue; const s = 1.5 + R() * 3.5; const m = new THREE.Mesh(GEO.rock, rm2); m.position.set(x, s * .2, z); m.scale.set(s, s * .8, s); m.rotation.y = R() * 6; m.castShadow = true; surface.add(m); }
