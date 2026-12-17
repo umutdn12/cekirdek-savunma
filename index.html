@@ -215,6 +215,10 @@ _u("robot_hiz", "Robotik", "Robot atış hızı", "robot", 3, 133, "+%20 robot a
 _u("dron", "Robotik", "Savaş dronu", "robot_hasar", 3, 209, "+1 uçan dron")
 _u("mega_robot", "Robotik", "Dev robot", "robot_hiz", 2, 342, "Robotlar çok güçlenir")
 _u("taret", "Robotik", "Taret", "robot", 3, 100, "+1 taret")
+_u("zincir", "Silah", "Zincir yıldırım", "kanemici", 3, 130, "Öldürdüğün düşmandan yakındakine yıldırım sıçrar")
+_u("patlayici_olum", "Silah", "Patlayan ölümler", "kanemici", 3, 140, "Ölen düşman patlar, çevresine hasar verir")
+_u("ruh_emici", "Yetenek", "Ruh emici", "dash", 3, 120, "Her öldürme yetenek bekleme süresini kısaltır")
+_u("kalkan_olum", "Çekirdek", "Zafer kalkanı", "kalkan", 3, 130, "Her öldürme çekirdeğe kalkan ekler")
 _u("tamirci", "Robotik", "Tamirci dron", "robot", 4, 110, "Çekirdeği saniyede %1.2 onarır")
 _u("tamirci_hiz", "Robotik", "Hızlı tamir", "tamirci", 3, 130, "Onarım hızlanır, hasar alan duvarları da onarır")
 _u("taret_hasar", "Robotik", "Taret hasarı", "taret", 5, 70, "+%30 taret hasarı")
@@ -669,6 +673,15 @@ class Sim:
                 m.hp = m.max_hp = m.max_hp * 2.0
         if self.lv["kanemici"] and self.php > 0:
             self.php = min(self.pmax, self.php + 2 * self.lv["kanemici"])
+        L = self.lv
+        if L["zincir"]:
+            o = self.nearest(e.x, e.z, 9, exclude=e)
+            if o: self.events.append(("arc", e.x, e.z, o.x, o.z)); self.hurt_enemy(o, 18 * L["zincir"] * (1 + 0.05 * self.wave), ignore_armor=True)
+        if L["patlayici_olum"] and e.kind != "boss":
+            self.splash(e.x, e.z, 3 + L["patlayici_olum"], 14 * L["patlayici_olum"] * (1 + 0.06 * self.wave), skip=e)
+        if L["ruh_emici"]:
+            for k in self.cds: self.cds[k] = max(0.0, self.cds[k] - 0.35 * L["ruh_emici"])
+        if L["kalkan_olum"]: self.shield = min(self.shield + 2.0 * L["kalkan_olum"], 100 * L["kalkan"] + 40 * L["kalkan_dron"] + 60)
         self.events.append(("kill", e.kind, e.x, e.z))
 
     def hurt_core(self, d):
