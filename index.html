@@ -2228,10 +2228,12 @@ function startMusic() {
 // ===================== DÜNYA / ORTAM / EFEKT =====================
 let DATA = null, K = null;      // sim.py'den statik veri
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+window.__mx = {c:0,t:0}; { const _r = renderer.render.bind(renderer); renderer.render = (a,b) => { _r(a,b); const r = renderer.info.render; if (r.calls > window.__mx.c) window.__mx = {c:r.calls, t:r.triangles}; }; } window.__info = () => JSON.stringify(window.__mx);
 renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
+window.__scene = scene;
 const IBL = { ready: false };
 (function () { const pm = new THREE.PMREMGenerator(renderer); pm.compileEquirectangularShader(); const L = new EXRLoader(); let n = 0;
   for (const k of ['dawn', 'night', 'workshop']) L.load(HDRI[k], (tex) => { tex.mapping = THREE.EquirectangularReflectionMapping; IBL[k] = pm.fromEquirectangular(tex).texture; tex.dispose(); if (++n === 3) IBL.ready = true; }); })();
@@ -2590,7 +2592,20 @@ function initA() {
 }
 const W2 = { bw: [], out: [], chests: [], wild: [], veh: null, cache: '' };
 const hullM = [.16, .17, .2], rockC = [.1, .09, .085];
+function mergeStatic(roots, target) {   // aynı materyal+gölge ayarlı statik mesh'leri tek çizim çağrısında birleştir
+  target.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(target.matrixWorld).invert(), buckets = new Map(), dead = [];
+  for (const r of roots) { r.updateMatrixWorld(true); r.traverse(m => { if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry.attributes.uv) return; const key = m.material.uuid + (m.castShadow ? 'c' : 'n') + (m.geometry.index ? 'i' : 'x'); let b = buckets.get(key); if (!b) buckets.set(key, b = { mat: m.material, cast: m.castShadow, items: [] }); b.items.push(m); dead.push(m); }); }
+  const v = new THREE.Vector3(), nm = new THREE.Matrix3(), mm = new THREE.Matrix4();
+  for (const b of buckets.values()) { if (b.items.length < 2) continue; let nv = 0, ni = 0; for (const m of b.items) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni); let vo = 0, io = 0;
+    for (const m of b.items) { const g = m.geometry, n = g.attributes.position.count; mm.multiplyMatrices(inv, m.matrixWorld); nm.getNormalMatrix(mm);
+      for (let i = 0; i < n; i++) { v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(mm); pos.set([v.x, v.y, v.z], (vo + i) * 3); v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], (vo + i) * 3); uv[(vo + i) * 2] = g.attributes.uv.getX(i); uv[(vo + i) * 2 + 1] = g.attributes.uv.getY(i); }
+      if (g.index) for (let i = 0; i < g.index.count; i++) idx[io++] = g.index.getX(i) + vo; else for (let i = 0; i < n; i++) idx[io++] = vo + i; vo += n; }
+    const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); G2.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); G2.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); G2.setIndex(new THREE.BufferAttribute(idx, 1));
+    const M = new THREE.Mesh(G2, b.mat); M.castShadow = b.cast; M.receiveShadow = false; M.matrixAutoUpdate = false; target.add(M); for (const m of b.items) m.removeFromParent(); }
+}
 function buildShip() {
+  const n0 = surface.children.length;
   const sh = new THREE.Group(); surface.add(sh); W2.ship = sh;
   P(sh, 'box', [1, -.05, 1], [36, .3, 36], [.08, .09, .11], { metal: .6, rough: .5 });
   P(sh, 'box', [1, .02, 1], [34.4, .06, 34.4], [.2, .21, .24], { metal: .55, rough: .45, nm: ['tiles', 8, 1.1] });
@@ -2625,6 +2640,7 @@ function buildShip() {
     const h = 2 + R() * 4; P(g, 'box', [0, h / 2, 0], [.9, h, 3], hullM, { rough: .9 }); P(g, 'box', [1.2, h * .35, 1], [.8, h * .7, 1.6], [.2, .19, .18], { rough: .9 }); P(g, 'box', [-.2, h + .1, .4], [1, .3, 1.4], [.12, .12, .13]); }
   // yön işaretleri: 3 şerit
   for (const an of K.LANES) { const ad = an * Math.PI / 180; for (let r = 30; r < 196; r += 8) P(surface, 'box', [Math.cos(ad) * r, .05 + TH(Math.cos(ad) * r, Math.sin(ad) * r), Math.sin(ad) * r], [1.6, .03, .25], [0, 0, 0], { emi: [.8, .15, .08], cast: false, rot: [0, -ad, 0] }); }
+  const extra = surface.children.slice(n0 + 1), hold = new THREE.Group(); surface.add(hold); mergeStatic([sh], sh); mergeStatic(extra, hold);
 }
 const FCOL = { null: [.35, .38, .4], lejyon: [.2, .8, 1], suru: [.8, .25, 1] };
 function buildOutpost() {
@@ -3121,7 +3137,8 @@ function syncEnemies(dt, t, eye) {
   for (const [id, ent] of pools.ents) if (!alive.has(id)) { ent.root.removeFromParent(); pools.ents.delete(id); }
   items.sort((a, b) => a[0] - b[0]);
   items.forEach(([dist, ent, slow], n) => {
-    const hi = n < 45 && dist < 60; ent.m.g.visible = hi && !ent.inv; ent.lod.visible = !hi && !ent.inv;
+    const hi = n < 22 && dist < 50, sh = n < 8 && dist < 32; if (ent._sh !== sh) { ent._sh = sh; for (const o of ent.meshes) o.castShadow = sh; }
+     ent.m.g.visible = hi && !ent.inv; ent.lod.visible = !hi && !ent.inv;
     if (ent.inv && ent.m.ghost) { ent.m.g.visible = false; }
     if (hi) animEnemy(ent, t, 0);
     if (ent.flashed !== ent._fl) { ent._fl = ent.flashed; for (const o of ent.meshes) { if (ent.flashed) { o.userData.o = o.material; o.material = FLASHMAT; } else if (o.userData.o) o.material = o.userData.o; } }
