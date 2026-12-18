@@ -134,7 +134,8 @@ RES_NAMES = {"demir": "Demir", "kristal": "Kristal", "hucre": "Enerji hücresi"}
 WEAPONS = ["Tüfek", "Pompalı", "Lazer", "Keskin nişancı", "Roketatar", "Balista", "Ark tüfeği", "Dondurucu"]
 AMMO = ["normal", "alev", "zehir", "buz"]
 PETS = {"kurt": "Kurt: +%12 hasar, yakındakileri ısırır", "tilki": "Tilki: +%10 hız, +%20 ganimet şansı",
-        "kartal": "Kartal: düşmanlara havadan ateş eder", "kaplumbaga": "Kaplumbağa: çekirdeği ve seni yavaş yavaş iyileştirir"}
+        "kartal": "Kartal: düşmanlara havadan ateş eder", "kaplumbaga": "Kaplumbağa: çekirdeği ve seni yavaş yavaş iyileştirir",
+        "ejderha": "Ejderha yavrusu: yakındaki düşmanlara ateş püskürtür"}
 DIFFS = {"kolay": (0.8, 1.25), "normal": (1.0, 1.0), "zor": (1.3, 0.9), "kabus": (1.7, 0.8)}   # (düşman can çarpanı, ödül çarpanı)
 CARDS = {"para": "+%d para", "can": "Çekirdek +%15 can (kalıcı)", "hasar": "Kalıcı +%8 hasar", "hiz": "Kalıcı +%6 hız",
          "cevher": "+10 demir +4 kristal +1 hücre", "tamir": "Çekirdek ve oyuncu tam iyileşir", "kalkan": "Çekirdeğe 300 kalkan"}
@@ -160,13 +161,18 @@ ENEMIES = {
     "sef":      (420, 2.8, 30, 2.6, 1.0, 60, 999, 0.35, 0, "Üs komutanı"),
     "lider":    (1100, 2.2, 45, 3.0, 1.6, 120, 999, 0.4, 0, "Fraksiyon lideri"),
     "uretec":   (300, 0.0, 0, 0.0, 2.2, 0, 999, 0.2, 0, "Düşman jeneratörü"),
+    "elektrik": (60, 4.5, 6, 2.2, 0.6, 16, 11, 0.1, 2.5, "Elektrikçi"),
+    "vampir":   (70, 5.0, 10, 2.0, 0.6, 18, 13, 0.1, 3.0, "Vampir"),
+    "kamikaze": (12, 10.0, 0, 1.5, 0.4, 3, 8, 0.0, 1.0, "Kamikaze sürüsü"),
+    "kirici":   (150, 3.0, 14, 2.0, 0.8, 28, 15, 0.35, 4.5, "Zırh kırıcı"),
     "boss":     (1600, 1.6, 55, 4.0, 2.2, 150, 10, 0.4, 0, "Dev"),
 }
 ENEMY_IDS = list(ENEMIES)
 MODS = {"hizli": "Hızlı Gece (düşmanlar +%25 hızlı)", "zengin": "Altın Gece (ödüller x1.6)",
         "celik": "Çelik Gece (düşmanlar +%35 can, ödül +%30)", "kalabalik": "Kalabalık Gece (+%30 düşman)",
         "kanay": "Kan Ayı (çok daha fazla düşman, ödül x2)", "sis": "Sis Gecesi (görüş kısıtlı, düşmanlar +%15 hızlı)",
-        "karanlik": "Elektrik Kesintisi (taretler ve dronlar çalışmaz)"}
+        "karanlik": "Elektrik Kesintisi (taretler ve dronlar çalışmaz)",
+        "kitlik": "Kıtlık Gecesi (ödül x0.6, düşmanlar +%25 can)", "zirh": "Zırh Yağmuru (düşmanlar zırhlı, ödül x1.5)"}
 def mod_for(n):
     """Dalga n için gece modifikatörü (deterministik; 10'un katlarında yok)."""
     if n < 3 or n % 10 == 0: return ""
@@ -299,6 +305,21 @@ _u("robot_tasiyici", "Robotik", "Taşıyıcı robot", "robot", 3, 130, "Robotlar
 _u("sarj", "Robotik", "Şarj istasyonu", "robot_hiz", 3, 150, "Robotlar çekirdek yakınında hızlı atar")
 _u("matkap_kule", "Maden", "Matkap kulesi", "zengin", 3, 140, "Gündüz kendiliğinden para ve demir üretir")
 _u("maden_arabasi", "Maden", "Maden arabası", "kazma", 3, 120, "Kazma hızı ve cevher taşıma +%15")
+_u("miknatis", "Ekonomi", "Mıknatıs", None, 3, 90, "Öldürülen düşmanlar +%15 ek ganimet bırakır")
+_u("altin_dokunus", "Ekonomi", "Altın dokunuş", "miknatis", 3, 120, "Her 10. öldürmede bonus para")
+_u("savas_cigligi", "Silah", "Savaş çığlığı", None, 3, 110, "Seri 5'e ulaşınca kısa süre +%30 hasar")
+_u("hayalet_adim", "Yetenek", "Hayalet adım", None, 3, 110, "%8 ihtimalle gelen hasarı yok say")
+_u("sansli_vurus", "Silah", "Şanslı vuruş", "kritik", 3, 120, "Kritik vuruşta para düşer")
+_u("kalkan_kirici", "Silah", "Kalkan kırıcı", "hasar", 3, 130, "Zırhlı düşmanlara +%20 hasar")
+_u("kan_susuzlugu", "Silah", "Kan susuzluğu", "hasar", 3, 120, "Öldürünce +1 can (oyuncu)")
+_u("olum_yankisi", "Robotik", "Ölüm yankısı", "robot", 3, 130, "Robotlar öldürmede hasar patlaması çıkarır")
+_u("cabuk_el", "Silah", "Çabuk el", None, 3, 90, "Ateş hızı +%8")
+_u("nobetci", "Çekirdek", "Nöbetçi", None, 3, 110, "Öldürme çekirdeği 1 can iyileştirir")
+_u("cift_ark", "Silah", "Çift ark", "kritik_hasar", 3, 140, "Zincir yıldırım ikinci hedefe de geçer")
+_u("zaman_atilma", "Yetenek", "Zaman bükücü atılma", "dash", 3, 130, "Atılma sonrası düşmanlar yavaşlar")
+_u("can_darbesi", "Yetenek", "Can darbesi", None, 3, 100, "Canın düşükken saniyede iyileşme")
+_u("taret_lazer", "Robotik", "Lazer kulesi", "taret", 3, 150, "Çekirdekten en yakın düşmana sürekli lazer")
+_u("taret_buzkure", "Robotik", "Buz topu kulesi", "taret_hasar", 3, 150, "Yakındaki düşmanları yavaşlatan buz topu")
 _u("gemi_hangar", "Gemi", "Hangar", "gemi_atolye", 3, 228, "+1 savaş robotu")
 _u("ofke", "Yetenek", "Öfke", None, 5, 80, "Canın azken hasar artar")
 
@@ -561,7 +582,8 @@ class Sim:
         c = {"ilk_kan": self.kills >= 1, "avci100": self.kills >= 100, "boss_avci": self.stats["boss"] >= 1,
              "baskinci": getattr(self, "raids", 0) >= 1, "usta_madenci": self.mined >= 60, "gece10": self.wave >= 10,
              "zengin": self.total_money >= 5000, "kasif": self.chests_opened >= 3, "evcil": len(self.pets) >= 1, "mimar": self.total_upgrades() >= 20,
-             "seri10": getattr(self, "best_combo", 0) >= 10, "seri40": getattr(self, "best_combo", 0) >= 40, "avci500": self.kills >= 500, "gece20": self.wave >= 20, "balista": self.wave >= 3 and self.weapon == 5, "tufan": self.wave >= 6 and self.weapon == 6}
+             "seri10": getattr(self, "best_combo", 0) >= 10, "seri40": getattr(self, "best_combo", 0) >= 40, "avci500": self.kills >= 500, "gece20": self.wave >= 20, "balista": self.wave >= 3 and self.weapon == 5, "tufan": self.wave >= 6 and self.weapon == 6,
+             "seri100": getattr(self, "best_combo", 0) >= 100, "gece30": self.wave >= 30, "avci2000": self.kills >= 2000, "ejderha": "ejderha" in self.pets, "milyoner": self.total_money >= 50000}
         for k, ok in c.items():
             if ok and k not in self.ach: self.ach.add(k); self.events.append(("ach", k))
 
@@ -643,6 +665,7 @@ class Sim:
     def hurt_enemy(self, e, d, quiet=False, ignore_armor=False):
         if e.hp <= 0 or e.invisible: return
         if not ignore_armor:
+            if e.armor > 0: d *= 1 + 0.2 * self.lv["kalkan_kirici"]
             d *= 1 - e.armor * (1 - 0.3 * self.lv["zirh_delen"])
         self.stats["hasar"] += d
         if e.shield > 0:
@@ -675,6 +698,8 @@ class Sim:
             mult *= 1 + 0.3 * self.lv["boss_odul"]; self.stats["boss"] += 1
         if self.mod == "zengin": mult *= 1.6
         if self.mod == "kanay": mult *= 2.0
+        if self.mod == "kitlik": mult *= 0.6
+        if self.mod == "zirh": mult *= 1.5
         self.q_add("kill", 1)
         if self.lv["sans"] and self.rng.random() < 0.08 * self.lv["sans"]: mult *= 2
         mult *= DIFFS[self.diff][1] * (1 + 0.06 * self.lv["gemi_lab"])
@@ -693,6 +718,12 @@ class Sim:
         if self.lv["kanemici"] and self.php > 0:
             self.php = min(self.pmax, self.php + 2 * self.lv["kanemici"])
         L = self.lv
+        if L["miknatis"] and self.rng.random() < 0.15 * L["miknatis"]: self.money += e.reward * 0.5
+        if L["altin_dokunus"] and self.kills % 10 == 0: self.money += 20 * L["altin_dokunus"] + 2 * self.wave
+        if L["kan_susuzlugu"] and self.php > 0: self.php = min(self.pmax, self.php + L["kan_susuzlugu"])
+        if L["nobetci"]: self.core_hp = min(self.core_max, self.core_hp + 1.0 * L["nobetci"])
+        if L["olum_yankisi"] and self.robots: self.splash(e.x, e.z, 3, 8 * L["olum_yankisi"] * len(self.robots) ** 0.5, skip=e)
+        if L["savas_cigligi"] and getattr(self, "combo", 0) == 5: self.buff_t = max(self.buff_t, 3 + L["savas_cigligi"])
         if L["zincir_ol"]:
             o = self.nearest(e.x, e.z, 9, exclude=e)
             if o: self.events.append(("arc", e.x, e.z, o.x, o.z)); self.hurt_enemy(o, 18 * L["zincir_ol"] * (1 + 0.05 * self.wave), ignore_armor=True)
@@ -718,9 +749,12 @@ class Sim:
             self.core_hp = 0; self.over = True
             self.events.append(("gameover",))
 
+    def dark(self): return self.mod == "karanlik" or getattr(self, "emp_t", 0) > 0
+
     def hurt_player(self, d):
         if self.php <= 0: return
         d *= max(0.3, 1 - 0.08 * self.lv["yelek"])
+        if self.lv["hayalet_adim"] and self.rng.random() < 0.08 * self.lv["hayalet_adim"]: self.events.append(("dodge",)); return
         if self.riding and self.vehicle:
             self.vehicle["hp"] -= d * 0.7
             if self.vehicle["hp"] <= 0: self.riding = False; self.vehicle = None; self.events.append(("vehicle_down",))
@@ -746,7 +780,7 @@ class Sim:
         while budget > 0:
             k = rng.choice(pool)
             if k == "tank" and rng.random() < 0.6: k = "asker"
-            q += ["bocek"] * 4 if k == "bocek" else ["orumcek"] * 5 if k == "orumcek" else [k]
+            q += ["kamikaze"] * 3 if k == "kamikaze" else ["bocek"] * 4 if k == "bocek" else ["orumcek"] * 5 if k == "orumcek" else [k]
             budget -= ENEMIES[k][8]
         if n % 10 == 0: q += ["boss"] * (n // 10)
         elif n % 5 == 0: q += ["sef"] * (n // 5)   # ara boss
@@ -787,9 +821,11 @@ class Sim:
         hpm *= DIFFS[self.diff][0] * (1 + 0.12 * self.world)
         if FACTION.get(kind) and self.fs[FACTION[kind]]["weak"] > 0: hpm *= 0.75
         if self.mod == "celik": hpm *= 1.35; rew *= 1.3
+        if self.mod == "zirh": arm = min(0.7, arm + 0.25)
         if self.mod == "hizli": sp *= 1.25
         if self.mod == "sis": sp *= 1.15
         if self.mod == "kanay": hpm *= 1.15
+        if self.mod == "kitlik": hpm *= 1.25
         e = Enemy(kind, x, z, hp * hpm, hp * hpm, sp * (1 + 0.01 * n), dps * (1 + 0.05 * (n - 1)), rng, r, rew, arm)
         if kind == "kalkanci": e.shield = 80 * hpm
         e.age = self.rng.uniform(0, 4)
@@ -878,6 +914,11 @@ class Sim:
         if "kartal" in self.pets:
             e = self.nearest(self.px, self.pz, 30)
             if e: self.hurt_enemy(e, 6 + self.wave); self.events.append(("dshot", self.px, self.pz, e.x, e.z))
+        if "ejderha" in self.pets:
+            for e in self.enemies:
+                if e.hp > 0 and math.hypot(e.x - self.px, e.z - self.pz) < 7:
+                    self.hurt_enemy(e, 5 + 0.8 * self.wave, quiet=True); e.burn = 5; e.burn_t = 2.5
+            self.events.append(("bite", self.px, self.pz))
         if "kaplumbaga" in self.pets:
             self.php = min(self.pmax, self.php + 1.2); self.core_hp = min(self.core_max, self.core_hp + self.core_max * 0.003)
 
@@ -936,6 +977,7 @@ class Sim:
     def player_step(self, a, dt):
         if self.php > 0:
             self.php = min(self.pmax, self.php + 1.5 * self.lv["yenilen"] * dt)
+            if self.lv["can_darbesi"] and self.php < self.pmax * 0.35: self.php = min(self.pmax, self.php + 4 * self.lv["can_darbesi"] * dt)
             if self.loc == "yuzey" and self.lv["nano"] and math.hypot(self.px, self.pz) < 11:
                 self.php = min(self.pmax, self.php + 4 * self.lv["nano"] * dt)
             self.yaw += max(-1, min(1, a.turn)) * TURN_SPEED * dt
@@ -957,7 +999,7 @@ class Sim:
                 if a.fire:
                     if self.weapon == 2: self.laser(dt)
                     elif self.fire_cd <= 0:
-                        rate = 1 + 0.15 * self.lv["atis"] + 0.1 * self.lv["sarjor"]
+                        rate = 1 + 0.15 * self.lv["atis"] + 0.1 * self.lv["sarjor"] + 0.08 * self.lv["cabuk_el"]
                         if self.weapon == 5:
                             self.fire_cd = 1.8 / rate; self.shoot(self.yaw, 130 * self.dmg_mult(), 120, pierce=5)
                             self.events.append(("recoil", 4))
@@ -1154,6 +1196,9 @@ class Sim:
     def use_ability(self, ab, f, s):
         if ab == 1 and self.lv["dash"] and self.cds[1] <= 0:
             self.cds[1] = 8 - 1.5 * self.lv["dash"]
+            if self.lv["zaman_atilma"]:
+                for e in self.enemies:
+                    if e.hp > 0 and math.hypot(e.x - self.px, e.z - self.pz) < 12: e.slow_t = 1.5 + self.lv["zaman_atilma"]
             c, sn = math.cos(self.yaw), math.sin(self.yaw)
             if f == 0 and s == 0: f = 1
             dx, dz = c * f - sn * s, sn * f + c * s
@@ -1232,6 +1277,7 @@ class Sim:
             d = base * (1 + 0.15 * self.lv["keskin"] * min(t / 30, 1.5))
             crit = self.rng.random() < 0.06 * self.lv["kritik"]
             if crit:
+                if self.lv["sansli_vurus"]: self.money += 6 * self.lv["sansli_vurus"]
                 d *= 2 + 0.4 * self.lv["kritik_hasar"]; self.events.append(("crit", e.x, e.z))
             self.on_hit(e, d, i == 0)
             if i == 0 and self.lv["zincir"]:
@@ -1239,6 +1285,8 @@ class Sim:
                 if o:
                     self.events.append(("arc", e.x, e.z, o.x, o.z))
                     self.hurt_enemy(o, d * 0.5 * self.lv["zincir"] ** 0.7)
+                    o2 = self.nearest(o.x, o.z, 9, exclude=o) if self.lv["cift_ark"] else None
+                    if o2 and o2 is not e: self.events.append(("arc", o.x, o.z, o2.x, o2.z)); self.hurt_enemy(o2, d * 0.3 * self.lv["cift_ark"])
 
     def rocket_shot(self):
         hits = self.ray_hits(self.yaw, 80, 0.6)
@@ -1401,11 +1449,11 @@ class Sim:
         return False
 
     def enemy_attack(self, e, tgt_player, tx, tz, dt):
-        if e.kind == "bombaci":
-            e.exploded = True
+        if e.kind in ("bombaci", "kamikaze"):
+            e.exploded = True; k = 1.0 if e.kind == "bombaci" else 0.45
             self.events.append(("boom", e.x, e.z, 5))
-            if tgt_player: self.hurt_player(30 + self.wave)
-            else: self.hurt_core(40 + 4 * self.wave)
+            if tgt_player: self.hurt_player((30 + self.wave) * k)
+            else: self.hurt_core((40 + 4 * self.wave) * k)
             self.kill(e, reward=False); return
         if e.kind == "sifaci": return
         if e.kind == "havan":
@@ -1421,6 +1469,11 @@ class Sim:
                 e.cd = 9.0; self.events.append(("slam", e.x, e.z))
                 if math.hypot(self.px - e.x, self.pz - e.z) < 11: self.hurt_player(35)
         dmg = e.dps * dt
+        if e.kind == "kirici": dmg *= 1.6
+        if e.kind == "vampir": e.hp = min(e.max_hp, e.hp + dmg * 0.5)
+        if e.kind == "elektrik":
+            e.cd -= dt
+            if e.cd <= 0: e.cd = 7.0; self.emp_t = 2.5; self.events.append(("bolt", e.x, e.z)); self.events.append(("elektrik",))
         if tgt_player: self.hurt_player(dmg)
         else:
             self.hurt_core(dmg)
@@ -1506,7 +1559,7 @@ class Sim:
         if L["robot_sifaci"] and self.robots: self.core_hp = min(self.core_max, self.core_hp + 1.2 * L["robot_sifaci"] * len(self.robots) * dt)
         if L["robot_tasiyici"] and self.phase == "gun" and self.robots:
             m = 0.5 * L["robot_tasiyici"] * len(self.robots) * dt * (1 + 0.2 * self.wave); self.money += m; self.total_money += m
-        if self.phase == "gece" and self.loc == "yuzey" and self.mod != "karanlik":
+        if self.phase == "gece" and self.loc == "yuzey" and not self.dark():
             self.xt = getattr(self, "xt", [0.0, 0.0, 0.0]); self.xt = [v - dt for v in self.xt]; w = 1 + 0.3 * L["taret_hasar"]
             if L["tesla"] and self.xt[0] <= 0:
                 self.xt[0] = 1.6
@@ -1518,12 +1571,19 @@ class Sim:
                 self.xt[1] = 0.5
                 for e in self.enemies:
                     if e.hp > 0 and math.hypot(e.x, e.z) < 12: self.hurt_enemy(e, 3 * L["alev_taret"] * w, quiet=True); e.burn = 4 * L["alev_taret"]; e.burn_t = 3.0
+            if L["taret_lazer"]:
+                e = self.nearest(0, 0, 30)
+                if e: self.hurt_enemy(e, 14 * L["taret_lazer"] * w * dt, quiet=True, ignore_armor=True); self.events.append(("arc", 0, 0, e.x, e.z)) if self.rng.random() < 0.3 else None
+            if L["taret_buzkure"] and self.xt[1] <= -0.2:
+                self.xt[1] = 0.5
+                for e in self.enemies:
+                    if e.hp > 0 and math.hypot(e.x, e.z) < 14: e.slow_t = 2.0 + L["taret_buzkure"]; self.hurt_enemy(e, 2 * L["taret_buzkure"] * w, quiet=True)
             if L["fuze_taret"] and self.xt[2] <= 0:
                 e = self.nearest(0, 0, 45)
                 if e:
                     self.xt[2] = 4.0; self.events.append(("rocket_p", 0, 0, e.x, e.z)); self.splash(e.x, e.z, 4, 60 * L["fuze_taret"] * w)
 
-        if L["tamirci"] and self.mod != "karanlik" and self.phase == "gece":
+        if L["tamirci"] and not self.dark() and self.phase == "gece":
             r = 0.012 * L["tamirci"] * (1 + 0.5 * L["tamirci_hiz"]) * self.core_max * dt
             self.core_hp = min(self.core_max, self.core_hp + r)
             if L["tamirci_hiz"]:
@@ -1531,13 +1591,14 @@ class Sim:
 
     def weather_step(self, dt):
         self.t_now = getattr(self, "t_now", 0.0) + dt
+        if getattr(self, "emp_t", 0) > 0: self.emp_t -= dt
         w = ("kum", "yagmur", "kar")[(self.wave // 3) % 3] if self.wave % 3 == 1 and self.wave > 3 else ""
         if w != getattr(self, "wx", ""): self.wx = w; self.events.append(("weather", w))
         if w == "kar":
             for e in self.enemies: e.slow_t = max(getattr(e, "slow_t", 0), 0.3)
         """Gece hava olayları: meteor yağmuru (dalga%4==2) ve elektrik fırtınası (dalga%4==0). Dost-düşman ayrımı yok: düşmanlara hasar verir."""
         if self.phase != "gece" or self.loc != "yuzey" or self.wave < 2: return
-        kind = "meteor" if self.wave % 4 == 2 else "firtina" if self.wave % 4 == 0 else ""
+        kind = "meteor" if self.wave % 4 == 2 else "firtina" if self.wave % 4 == 0 else "asit" if self.wave % 7 == 3 else "altin" if self.wave % 7 == 5 else ""
         if not kind: return
         self.wx_t = getattr(self, "wx_t", 3.0) - dt
         if self.wx_t > 0: return
@@ -1546,7 +1607,14 @@ class Sim:
         if not tgt: return
         e = self.rng.choice(tgt)
         dmg = 30 + 9 * self.wave
-        if kind == "meteor":
+        if kind == "asit":
+            self.events.append(("boom", e.x, e.z, 6)); self.splash(e.x, e.z, 6, dmg * 0.8, skip=None)
+            for o in self.enemies:
+                if o.hp > 0 and math.hypot(o.x - e.x, o.z - e.z) < 6: o.burn = 6; o.burn_t = 4.0
+        elif kind == "altin":
+            self.events.append(("bolt", e.x, e.z)); self.hurt_enemy(e, dmg * 0.5, ignore_armor=True)
+            self.money += 15 + 3 * self.wave; self.total_money += 15 + 3 * self.wave
+        elif kind == "meteor":
             x, z = e.x + self.rng.uniform(-3, 3), e.z + self.rng.uniform(-3, 3)
             self.events.append(("meteor", x, z)); self.splash(x, z, 5, dmg * 1.6)
         else:
@@ -1597,7 +1665,7 @@ class Sim:
                 ox, oz = (self.px, self.pz) if (self.order == "takip" and self.loc == "yuzey") else (0.0, 0.0)
                 rr = 4 if self.order == "takip" else 7
                 r[0] += (ox + rr * math.cos(a) - r[0]) * min(1, 3 * dt); r[1] += (oz + rr * math.sin(a) - r[1]) * min(1, 3 * dt)
-        for i, d in enumerate(self.drones if self.mod != "karanlik" else []):
+        for i, d in enumerate(self.drones if not self.dark() else []):
             a = self.t * 1.3 + i * 2 * math.pi / max(1, len(self.drones))
             d[0], d[1] = 12 * math.cos(a), 12 * math.sin(a)
             d[2] -= dt
@@ -1606,7 +1674,7 @@ class Sim:
                 if e:
                     d[2] = 0.35; self.hurt_enemy(e, 4 * (1 + 0.3 * L["robot_hasar"]))
                     self.events.append(("dshot", d[0], d[1], e.x, e.z))
-        if L["gemi_top"] and self.mod != "karanlik":
+        if L["gemi_top"] and not self.dark():
             self.ship_cd -= dt
             if self.ship_cd <= 0:
                 self.ship_cd = 3.8 / (1 + 0.15 * L["gemi_reaktor"])
@@ -1615,7 +1683,7 @@ class Sim:
                     for sx, sz in ((BASE_X - 1, BASE_Z - 1), (BASE_X - 1, MAP_MIN + 1)):
                         self.events.append(("shiptop", sx, sz, e.x, e.z))
                     self.splash(e.x, e.z, 3, 16 * L["gemi_top"] ** 0.8 * (1 + 0.03 * self.wave))
-        n = L["taret"] if self.mod != "karanlik" else 0
+        n = L["taret"] if not self.dark() else 0
         if n:
             self.turret_cd -= dt
             if self.turret_cd <= 0:
@@ -1786,6 +1854,12 @@ def bonus(n):
 
 def tp(x, z, loc):
     G.px, G.pz = x, z; G.loc = loc; return 1
+
+def spawnall():
+    for i, k in enumerate(S.ENEMIES):
+        if k in ("uretec", "lider"): continue
+        G.spawn(k, G.px + 6 + (i % 5) * 2.2, G.pz + (i // 5) * 2.5 - 3)
+    return 1
 </script>
 <script>window.PYODIDE_BASE="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -1834,7 +1908,7 @@ const sc = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 // ---- renk paleti
 const DARK = [.09, .10, .12], GUN = [.17, .18, .21], PLATE = [.30, .32, .36], STEEL = [.45, .47, .52], BLACK = [.03, .03, .035];
 const RED = [1, .12, .08], ORANGE = [1, .45, .05], YELLOW = [1, .85, .15], CYAN = [.1, .9, 1], GREEN = [.15, 1, .3], PURPLE = [.7, .2, 1], MAGENTA = [1, .1, .7];
-const EN_COL = { asker: [1, .3, .25], kosucu: [1, .85, .2], ucan: [1, .5, .1], nisanci: [.3, 1, .4], bocek: [1, .55, .2], tank: [1, .55, .15],
+const EN_COL = { elektrik: [.4, .7, 1], vampir: [.8, .1, .35], kamikaze: [1, .9, .2], kirici: [.7, .7, .75], asker: [1, .3, .25], kosucu: [1, .85, .2], ucan: [1, .5, .1], nisanci: [.3, 1, .4], bocek: [1, .55, .2], tank: [1, .55, .15],
   zirhli: [.45, .7, 1], bombaci: [1, .2, .1], kalkanci: [.2, .9, 1], sifaci: [.4, 1, .5], hayalet: [.75, .3, 1], havan: [1, .25, .2],
   bolunen: [1, .2, .75], boss: [1, .1, .1], orumcek: [.6, .3, 1], golem: [1, .6, .2], sef: [1, .5, .1], lider: [1, .85, .2], uretec: [.2, .8, 1] };
 const RES_COL = { demir: [1, .62, .4], kristal: [.3, .9, 1], hucre: [.85, .4, 1], altin: [1, .8, .2], plazma: [.2, 1, .7], void: [.5, .2, 1] };
@@ -2108,8 +2182,8 @@ function simple(kind) {   // uzak LOD
 }
 function animEnemy(ent, t, moved) {
   const m = ent.m, k = ent.kind, ph = ent.phase;
-  if (m.legs && !m.quad && !m.squash && k !== 'bombaci') animHuman(m, ph);
-  if (k === 'bombaci') { m.legs[0].rotation.z = Math.sin(ph * 1.6) * .7; m.legs[1].rotation.z = Math.sin(ph * 1.6 + Math.PI) * .7;
+  if (m.legs && !m.quad && !m.squash && k !== 'bombaci' && k !== 'kamikaze') animHuman(m, ph);
+  if (k === 'bombaci' || k === 'kamikaze') { m.legs[0].rotation.z = Math.sin(ph * 1.6) * .7; m.legs[1].rotation.z = Math.sin(ph * 1.6 + Math.PI) * .7;
     const b = Math.sin(t * 14) > 0 ? 1 : .35; m.blink[0].material = mat([0, 0, 0], { emi: sc(RED, b) }); }
   if (k === 'bolunen') { m.legs[0].rotation.z = Math.sin(ph) * .5; m.legs[1].rotation.z = -Math.sin(ph) * .5; const s = 1 + .06 * Math.sin(t * 5); m.squash.scale.set(1.15 * s, .95, 1.15 * s); }
   if (k === 'ucan') { m.rotors.forEach((r, i) => r.rotation.y = t * 40 + i); m.g.position.y = 2.3 + .25 * Math.sin(t * 3 + ent.id % 7); }
@@ -2123,6 +2197,11 @@ BUILD.sef = () => scaled(humanoid({ leg: .85, torso: .8, tw: .85, body: [.14, .1
 BUILD.lider = () => scaled(humanoid({ leg: .9, torso: .75, tw: .8, body: [.12, .12, .16], plate: [.55, .45, .1], acc: YELLOW, weapon: 'blades', swing: .4 }), 1.7);
 BUILD.uretec = () => { const g = new THREE.Group(); P(g, 'cyl', [0, .4, 0], [2.8, .8, 2.8], DARK, { metal: .8 }); P(g, 'oct', [0, 1.8, 0], [1.8, 2.6, 1.8], GUN, { metal: .8 });
   P(g, 'dia', [0, 3.6, 0], [1.4, 2, 1.4], [.1, .4, .5], { emi: CYAN }); P(g, 'tor', [0, 2.4, 0], [3, 3, 3], [0, 0, 0], { emi: sc(CYAN, .6), rot: [Math.PI / 2, 0, 0], cast: false }); return { g }; };
+
+BUILD.elektrik = () => { const m = BUILD.nisanci(); m.g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { o.material = o.material.clone(); o.material.emissive.setRGB(.3, .6, 1); } }); return m; };
+BUILD.vampir = () => { const m = BUILD.hayalet ? BUILD.hayalet() : BUILD.asker(); return m; };
+BUILD.kamikaze = () => BUILD.bombaci();
+BUILD.kirici = () => { const m = BUILD.tank(); m.g.scale.multiplyScalar(.75); return m; };
 
 // ===================== SES MOTORU (WebAudio, tamamen sentezlenmiş) =====================
 let AC = null, muted = false;
@@ -2659,7 +2738,7 @@ function buildOutpost() {
 function buildChest(tier) { const g = new THREE.Group(); const c = tier === 3 ? [1, .75, .1] : tier === 2 ? [.5, .8, 1] : [.7, .5, .3];
   P(g, 'box', [0, .5, 0], [1.4, 1, 1], [.3, .22, .14], { metal: .4 }); P(g, 'box', [0, 1.05, 0], [1.5, .25, 1.1], sc(c, .6), { metal: .7 }); P(g, 'sphlo', [0, 1.3, 0], [.3, .3, .3], [0, 0, 0], { emi: c });
   P(g, 'cyl', [0, 8, 0], [.18, 16, .18], [0, 0, 0], { emi: c, cast: false, alpha: .5 }); surface.add(g); return g; }
-const PETC = { kurt: [.5, .5, .55], tilki: [.9, .45, .1], kartal: [.45, .3, .15], kaplumbaga: [.2, .5, .25] };
+const PETC = { ejderha: [.8, .25, .1], kurt: [.5, .5, .55], tilki: [.9, .45, .1], kartal: [.45, .3, .15], kaplumbaga: [.2, .5, .25] };
 function buildPet(t) { const g = new THREE.Group(); const c = PETC[t] || [.6, .6, .6]; const big = t === 'kaplumbaga' ? 1.1 : .8;
   P(g, 'sph', [0, .55 * big, 0], [1.1 * big, .8 * big, .7 * big], c); P(g, 'sph', [.6 * big, .8 * big, 0], [.5 * big, .45 * big, .45 * big], sc(c, 1.2)); P(g, 'sphlo', [.82 * big, .9 * big, .12], [.1, .1, .1], [0, 0, 0], { emi: YELLOW });
   P(g, 'cyl', [0, 3.2, 0], [.1, 5, .1], [0, 0, 0], { emi: [1, 1, .4], cast: false, alpha: .4 }); surface.add(g); return g; }
@@ -3014,6 +3093,8 @@ function handleEvents(evs) {
       if (Math.hypot(tx - px, tz - pz) < 1.5) { FX.hurt = Math.min(1, FX.hurt + .15); FX.shake = Math.max(FX.shake, .08); } }
     else if (k === 'mortar') { const [, x, z] = ev; puff(x, 2, z, 6, [.6, .6, .6], .8, 1.5, 1); beam([x, 2.5, z], [0, 4, 0], [1, .3, .2], .25, .08); explosion(0, 0, 2); FX.shake = Math.max(FX.shake, .25); }
     else if (k === 'shock') { FX.rings.push({ x: 0, y: .3, z: 0, r0: 2, r1: 16, life: .7, max: .7, c: [.4, .9, 1] }); FX.shake = Math.max(FX.shake, .4); FX.dl.push({ x: 0, y: 3, z: 0, c: [.4, .9, 1], rad: 40, life: .5, max: .5 }); }
+    else if (k === 'elektrik') { if (G.elT !== S.wave + ':' + Math.floor(G.t / 6)) { G.elT = S.wave + ':' + Math.floor(G.t / 6); toast('Elektrikçi taretleri kapattı!', 1.8); } }
+    else if (k === 'dodge') { number(S.px, 2.2, S.pz, 'KAÇTI', [.6, 1, .9], 22); }
     else if (k === 'combo') { toast('SERİ x' + ev[1] + '!', 1.6); FX.flash = Math.max(FX.flash, .12); sfx('buy'); }
     else if (k === 'ammo') { toast('Mermi: ' + ['NORMAL', 'ALEV', 'ZEHİR', 'BUZ'][ev[1]], 1.2); }
     else if (k === 'weather') { G.wx = ev[1]; if (ev[1]) toast({kum:'Kum fırtınası!',yagmur:'Yağmur başladı',kar:'Kar yağıyor'}[ev[1]], 2.5); }
@@ -3367,7 +3448,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDow
 function setPause(p) { if (G.state === 'over') return; G.state = p ? 'pause' : 'play'; $('pause').style.display = p ? 'flex' : 'none'; if (!p) lockPointer(); else try { document.exitPointerLock(); } catch (e) { } }
 $('resume').onclick = () => setPause(false); $('restart').onclick = () => { $('pause').style.display = 'none'; startGame(); };
 $('qbtn').onclick = () => setQuality((quality + 1) % 3);
-G.diff = localStorage.getItem('cs_diff') || 'normal'; function showBest() { const el = $('best'); if (!el) return; const b = ['kolay', 'normal', 'zor', 'kabus'].map(d => [d, +localStorage.getItem('cs_best_' + d) || 0]).filter(x => x[1]); el.textContent = b.length ? 'EN İYİ DALGA · ' + b.map(x => x[0].toUpperCase() + ' ' + x[1]).join(' · ') : ''; } showBest(); const syncDiff = () => document.querySelectorAll('#diffrow [data-d]').forEach(b => b.classList.toggle('on', b.dataset.d === G.diff)); syncDiff();
+G.diff = localStorage.getItem('cs_diff') || 'normal'; function showBest() { const el = $('best'); if (!el) return; const b = ['kolay', 'normal', 'zor', 'kabus'].map(d => [d, +localStorage.getItem('cs_best_' + d) || 0]).filter(x => x[1]); { let sc = []; try { sc = JSON.parse(localStorage.cs_scores || '[]'); } catch (e) { } if (sc.length) el.title = 'Skor tablosu'; el.dataset.sc = sc.slice(0, 5).map((x, i) => (i + 1) + '. Gece ' + x.w + ' · ' + x.k + ' öldürme · ' + x.d).join('   ') } el.textContent = (el.dataset.sc ? 'SKOR TABLOSU  ' + el.dataset.sc + '\n' : '') + (b.length ? 'EN İYİ DALGA · ' + b.map(x => x[0].toUpperCase() + ' ' + x[1]).join(' · ') : ''); el.style.whiteSpace = 'pre-line'; } showBest(); const syncDiff = () => document.querySelectorAll('#diffrow [data-d]').forEach(b => b.classList.toggle('on', b.dataset.d === G.diff)); syncDiff();
 document.querySelectorAll('#diffrow [data-d]').forEach(b => b.onclick = () => { G.diff = b.dataset.d; localStorage.setItem('cs_diff', G.diff); syncDiff(); });
 $('startbtn').onclick = () => startGame(); $('againbtn').onclick = () => startGame();
 async function startGame() {
@@ -3393,7 +3474,7 @@ $('contbtn').onclick = () => { const b = localStorage.getItem(SAVEK); if (!b) re
   for (const [, e] of pools.ents) e.root.removeFromParent(); pools.ents.clear(); for (const [, g] of pools.nodes) g.removeFromParent(); pools.nodes.clear(); lockPointer(); };
 function closeShopQuiet() { G.shop = false; shopEl.style.display = 'none'; }
 function showOver() { try { localStorage.removeItem(SAVEK); } catch (e) { } refreshCont();
-  G.state = 'over'; G.bestWave = Math.max(G.bestWave, S.wave); { const k = 'cs_best_' + (G.diff || 'normal'), old = +localStorage.getItem(k) || 0; if (S.wave > old) localStorage.setItem(k, S.wave); showBest(); } try { document.exitPointerLock(); } catch (e) { }
+  G.state = 'over'; G.bestWave = Math.max(G.bestWave, S.wave); try { const sc = JSON.parse(localStorage.cs_scores || '[]'); sc.push({ w: S.wave, k: S.kills, d: G.diff || 'normal' }); sc.sort((a, b) => b.w - a.w || b.k - a.k); localStorage.cs_scores = JSON.stringify(sc.slice(0, 5)); } catch (e) { } { const k = 'cs_best_' + (G.diff || 'normal'), old = +localStorage.getItem(k) || 0; if (S.wave > old) localStorage.setItem(k, S.wave); showBest(); } try { document.exitPointerLock(); } catch (e) { }
   const rows = [['Ulaşılan gece', S.wave], ['Öldürülen düşman', S.kills], ['Dev öldürme', S.stats.boss], ['Kazanılan para', S.total_money | 0], ['Çıkarılan cevher', S.mined], ['Verilen hasar', S.stats.hasar | 0],
     ['Alınan yükseltme', Object.values(S.lv).reduce((a, b) => a + b, 0)], ['Süre', `${S.t / 60 | 0} dk ${String(S.t % 60 | 0).padStart(2, '0')} sn`], ['En iyi gece', G.bestWave]];
   $('overrows').innerHTML = rows.map(r => `<div class="r"><span>${r[0]}</span><b>${r[1]}</b></div>`).join(''); $('over').style.display = 'flex';
@@ -3505,7 +3586,7 @@ async function boot() {
     py.FS.writeFile('sim.py', $('simpy').textContent); py.runPython($('bridgepy').textContent);
     K = JSON.parse(py.runPython('static()')); K.DT = K.c.DT; Object.assign(K, K.c);
     const pn = py.globals.get('new'), ps = py.globals.get('step'), pd = py.globals.get('demo');
-    window.pyNew = (s, d) => pn(s, d); window.pyTp = py.globals.get('tp'); window.pyBonus = py.globals.get('bonus'); window.pyJoin = py.globals.get('guest_join'); window.pyLeave = py.globals.get('guest_leave'); window.pyGuest = py.globals.get('guest_set'); window.pySave = py.globals.get('save'); window.pyLoad = py.globals.get('load'); pyStep = (...a) => ps(...a);
+    window.pyNew = (s, d) => pn(s, d); window.pyTp = py.globals.get('tp'); window.pyBonus = py.globals.get('bonus'); window.pySpawn = py.globals.get('spawnall'); window.pyJoin = py.globals.get('guest_join'); window.pyLeave = py.globals.get('guest_leave'); window.pyGuest = py.globals.get('guest_set'); window.pySave = py.globals.get('save'); window.pyLoad = py.globals.get('load'); pyStep = (...a) => ps(...a);
     S = JSON.parse(pd());
     $('loading').style.display = 'none'; $('title').style.display = 'flex'; G.state = 'title'; refreshCont();
     setQuality(window.__q ?? 2);
