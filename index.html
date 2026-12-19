@@ -1879,6 +1879,9 @@ def spawnall():
         if k in ("uretec", "lider"): continue
         G.spawn(k, G.px + 6 + (i % 5) * 2.2, G.pz + (i // 5) * 2.5 - 3)
     return 1
+
+def setlv(k, v):
+    G.lv[k] = int(v); return 1
 </script>
 <script>window.PYODIDE_BASE="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -2676,6 +2679,11 @@ function buildTurret() {
   const H = J(g, [0, 1.3, 0]); P(H, 'sph', [0, 0, 0], [1.1, .8, 1], [.22, .24, .28], { metal: .75 });
   for (const s of [1, -1]) { P(H, 'cyl', [.85, 0, s * .2], [.12, 1.2, .12], DARK, { rot: [0, 0, -Math.PI / 2] }); P(H, 'cyl', [1.45, 0, s * .2], [.17, .2, .17], STEEL, { rot: [0, 0, -Math.PI / 2] }); }
   P(H, 'sphlo', [.3, .25, 0], [.22, .12, .3], [0, 0, 0], { emi: CYAN }); g.userData.head = H; g.userData.flash = P(H, 'sphlo', [1.7, 0, .2], [.4, .4, .4], [0, 0, 0], { emi: [1, .9, .5], cast: false }); g.userData.flash.visible = false;
+  { const t1 = new THREE.Group(), t2 = new THREE.Group(), t3 = new THREE.Group(); g.add(t1, t2, t3);
+    P(t1, 'cyl', [0, .55, 0], [1.25, .35, 1.25], [.2, .22, .26], { metal: .85 }); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .78; P(t1, 'box', [Math.cos(a) * .62, .95, Math.sin(a) * .62], [.3, .7, .3], [.26, .28, .32], { metal: .85 }); }
+    P(H, 'cyl', [.85, .42, 0], [.1, 1.2, .1], DARK, { rot: [0, 0, -Math.PI / 2] }); t2.position.y = 0; H.add(t2); P(t2, 'cyl', [1.45, .42, 0], [.15, .2, .15], STEEL, { rot: [0, 0, -Math.PI / 2] }); P(t2, 'tor', [.5, 0, 0], [.9, .9, .9], [0, 0, 0], { emi: sc(CYAN, .8), rot: [0, Math.PI / 2, 0], cast: false });
+    H.add(t3); P(t3, 'cyl', [-.2, .8, 0], [.08, .9, .08], STEEL, { metal: .9 }); P(t3, 'sphlo', [-.2, 1.35, 0], [.3, .3, .3], [0, 0, 0], { emi: [.6, .8, 1], cast: false }); for (const s2 of [1, -1]) P(t3, 'box', [-.1, .3, s2 * .65], [.7, .3, .3], [.3, .3, .34], { metal: .8 });
+    g.userData.t1 = t1; g.userData.t2 = t2; g.userData.t3 = t3; t1.visible = t2.visible = t3.visible = false; }
   surface.add(g); return g;
 }
 function buildRobot() {
@@ -2769,6 +2777,11 @@ function buildShip() {
     const h = 2 + R() * 4; P(g, 'box', [0, h / 2, 0], [.9, h, 3], hullM, { rough: .9 }); P(g, 'box', [1.2, h * .35, 1], [.8, h * .7, 1.6], [.2, .19, .18], { rough: .9 }); P(g, 'box', [-.2, h + .1, .4], [1, .3, 1.4], [.12, .12, .13]); }
   // yön işaretleri: 3 şerit
   for (const an of K.LANES) { const ad = an * Math.PI / 180; for (let r = 30; r < 196; r += 8) P(surface, 'box', [Math.cos(ad) * r, .05 + TH(Math.cos(ad) * r, Math.sin(ad) * r), Math.sin(ad) * r], [1.6, .03, .25], [0, 0, 0], { emi: [.8, .15, .08], cast: false, rot: [0, -ad, 0] }); }
+  { // yükseltmeyle görünen gemi parçaları (birleştirilmez)
+    const cg = W2.cannons = new THREE.Group(), ar = W2.armor = new THREE.Group(); sh.add(cg, ar);
+    for (const [x, z] of [[-14, -14], [16, -14], [-14, 16], [8, 8]]) { const g = new THREE.Group(); g.position.set(x, .1, z); cg.add(g); P(g, 'cyl', [0, .5, 0], [2.4, 1, 2.4], [.16, .17, .2], { metal: .85 }); const h = J(g, [0, 1.3, 0]); P(h, 'sph', [0, 0, 0], [1.8, 1.2, 1.6], [.22, .24, .28], { metal: .8 }); P(h, 'cyl', [1.8, 0, 0], [.3, 3.2, .3], [.1, .1, .12], { rot: [0, 0, -Math.PI / 2], metal: .9 }); P(h, 'sphlo', [3.5, 0, 0], [.35, .35, .35], [0, 0, 0], { emi: sc(CYAN, .9), cast: false }); h.rotation.y = Math.PI * .25; g.userData.h = h; }
+    for (let i = -16; i <= 18; i += 3.4) { P(ar, 'box', [i, 1.7, -17.8], [3.2, 3.4, .5], [.22, .24, .28], { metal: .9 }); P(ar, 'box', [-17.8, 1.7, i], [.5, 3.4, 3.2], [.22, .24, .28], { metal: .9 }); P(ar, 'box', [i, 3.5, -17.8], [3, .15, .6], [0, 0, 0], { emi: sc(CYAN, .5), cast: false }); }
+    cg.visible = ar.visible = false; }
   const extra = surface.children.slice(n0 + 1), hold = new THREE.Group(); surface.add(hold); mergeStatic([sh], sh); mergeStatic(extra, hold);
 }
 const FCOL = { null: [.35, .38, .4], lejyon: [.2, .8, 1], suru: [.8, .25, 1] };
@@ -2798,7 +2811,7 @@ const THEMES = [[1, .95, .85, 1.2, .9, .7], [.8, .95, 1.25, .95, 1.05, 1.25], [.
 function syncWorld2(dt, t) {
   { const th = THEMES[S.world % 7]; GROUND_U.uGT.value.lerp(new THREE.Vector3(th[0], th[1], th[2]), 1 - Math.exp(-3 * dt)); GROUND_U.uGP.value.lerp(new THREE.Vector3(th[3], th[4], th[5]), 1 - Math.exp(-3 * dt)); }
   if (!W2.init) { W2.init = 1; initA(); buildShip(); }
-  const vis = S.loc !== 'maden'; W2.ship.visible = vis;
+  const vis = S.loc !== 'maden'; W2.ship.visible = vis; { const lv = S.lv || {}; W2.cannons.visible = (lv.gemi_top || 0) > 0; W2.armor.visible = (lv.gemi_zirh || 0) >= 2; const n = Math.min(4, 1 + (lv.gemi_top || 0)); W2.cannons.children.forEach((c, i) => { c.visible = i < n; if (c.userData.h) c.userData.h.rotation.y = Math.PI * .25 + Math.sin(t * .4 + i) * .5; }); }
   const fit = (arr, n, mk) => { while (arr.length < n) arr.push(mk()); };
   fit(W2.bw, S.bw.length, () => { const g = new THREE.Group(); P(g, 'box', [0, 1.1, 0], [1.1, 2.2, 3.4], [.22, .23, .27], { metal: .65, rough: .45, nm: ['grain', 2, .9] }); P(g, 'box', [.56, 1.5, 0], [.05, .2, 3], [0, 0, 0], { emi: CYAN }); g.userData.t = g.children[0]; surface.add(g); return g; });
   W2.bw.forEach((g, i) => { const w = S.bw[i]; g.visible = vis && !!w && w[2] > 0; if (!w) return;
@@ -3224,7 +3237,7 @@ function syncWorld(dt, t) {
   dyn.sign.material.emissiveIntensity = S.phase === 'gun' ? 1.6 : .3;
   // kuleler
   const tp = S.tp; while (pools.turrets.length < tp.length) pools.turrets.push(buildTurret());
-  pools.turrets.forEach((g, i) => { g.visible = i < tp.length; if (i < tp.length) { g.position.set(tp[i][0], 0, tp[i][1]); const h = g.userData.head; const aim = g.userData.aim ?? 0; h.rotation.y = -aim; g.userData.fl = Math.max(0, (g.userData.fl || 0) - dt); g.userData.flash.visible = g.userData.fl > 0; } });
+  pools.turrets.forEach((g, i) => { g.visible = i < tp.length; if (i < tp.length) { g.position.set(tp[i][0], 0, tp[i][1]); const h = g.userData.head; const aim = g.userData.aim ?? 0; h.rotation.y = -aim; g.userData.fl = Math.max(0, (g.userData.fl || 0) - dt); g.userData.flash.visible = g.userData.fl > 0; const lv = S.lv || {}, tr = (lv.taret_hasar || 0) + (lv.taret_atis || 0); g.userData.t1.visible = tr >= 2; g.userData.t2.visible = tr >= 5; g.userData.t3.visible = tr >= 8 || (lv.tesla || 0) + (lv.fuze_taret || 0) + (lv.taret_lazer || 0) > 0; g.scale.setScalar(1 + Math.min(.35, tr * .03)); } });
   // robotlar / dronlar
   while (pools.robots.length < S.rob.length) pools.robots.push(buildRobot());
   pools.robots.forEach((g, i) => { g.visible = i < S.rob.length; if (i < S.rob.length) { const r = S.rob[i]; const dx = r[0] - g.position.x, dz = r[1] - g.position.z; if (Math.abs(dx) + Math.abs(dz) > .01 && !(g.userData.fl > 0)) g.userData.aim = Math.atan2(dz, dx);
@@ -3636,7 +3649,7 @@ async function boot() {
     py.FS.writeFile('sim.py', $('simpy').textContent); py.runPython($('bridgepy').textContent);
     K = JSON.parse(py.runPython('static()')); K.DT = K.c.DT; Object.assign(K, K.c);
     const pn = py.globals.get('new'), ps = py.globals.get('step'), pd = py.globals.get('demo');
-    window.pyNew = (s, d) => pn(s, d); window.pyTp = py.globals.get('tp'); window.pyBonus = py.globals.get('bonus'); window.pySpawn = py.globals.get('spawnall'); window.pyJoin = py.globals.get('guest_join'); window.pyLeave = py.globals.get('guest_leave'); window.pyGuest = py.globals.get('guest_set'); window.pySave = py.globals.get('save'); window.pyLoad = py.globals.get('load'); pyStep = (...a) => ps(...a);
+    window.pyNew = (s, d) => pn(s, d); window.pyTp = py.globals.get('tp'); window.pyBonus = py.globals.get('bonus'); window.pySpawn = py.globals.get('spawnall'); window.pySetLv = py.globals.get('setlv'); window.pyJoin = py.globals.get('guest_join'); window.pyLeave = py.globals.get('guest_leave'); window.pyGuest = py.globals.get('guest_set'); window.pySave = py.globals.get('save'); window.pyLoad = py.globals.get('load'); pyStep = (...a) => ps(...a);
     S = JSON.parse(pd());
     $('loading').style.display = 'none'; $('title').style.display = 'flex'; G.state = 'title'; refreshCont();
     setQuality(window.__q ?? 2);
