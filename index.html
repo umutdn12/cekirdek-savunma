@@ -1932,6 +1932,10 @@ function THB(x, z) { const r = Math.hypot(x, z); if (r < 42) return 0; const m =
 function TH(x, z) { let h = THB(x, z); for (const [px, pz, R] of POOLS) { const d2 = ((x - px) ** 2 + (z - pz) ** 2) / (R * R); if (d2 < 6) h -= 2.0 * Math.exp(-d2 * 1.1); } return h; }
 window.POOLS = POOLS;
 
+function CAVEH(x, z) { const m = Math.min(1, Math.max(0, Math.min(Math.hypot(x, z + 44), Math.hypot(x, z - 44)) - 7) / 12); if (m <= 0) return 0;
+  return m * (Math.sin(x * .13 + 1.1) * Math.cos(z * .11 - .4) * .55 + Math.sin(x * .31 + z * .27) * .22 + Math.sin(z * .07 + 2) * Math.cos(x * .05) * .9 + Math.sin(x * .6) * Math.sin(z * .55) * .07); }
+window.CAVEH = CAVEH;
+
 // ===================== ÇEKİRDEK SAVUNMA (web) — Three.js istemcisi; kurallar sim.py (Pyodide) =====================
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -2256,6 +2260,16 @@ BUILD.kirici = () => { const m = BUILD.tank(); const g = m.g; m.g.scale.multiply
   P(g, 'box', [1.9, .9, 0], [.5, 1.1, 2.2], [.2, .2, .22], { metal: .9 });
   for (let i = -2; i <= 2; i++) P(g, 'cone', [2.3, .9, i * .4], [.22, .8, .22], [.55, .55, .6], { metal: .95, rot: [0, 0, -Math.PI / 2] });
   P(g, 'sphlo', [1.7, 1.4, 0], [.2, .2, .2], [0, 0, 0], { emi: [1, .3, .1], cast: false }); return m; };
+
+BUILD.mineGolem = () => { const g = new THREE.Group(), RK = [.22, .2, .19], CORE = [1, .45, .1];
+  const L = (x, y, z, sx, sy, sz, c = RK, o = {}) => { const m = P(g, 'rock', [x, y, z], [sx, sy, sz], c, Object.assign({ rough: 1, metal: 0, flat: true }, o)); m.rotation.y = x * 7 + z * 3; return m; };
+  L(0, 2.1, 0, 2.6, 2.6, 2.1); L(0, 3.9, .1, 1.5, 1.2, 1.3, [.25, .23, .21]); L(0, 1.0, 0, 1.9, 1.6, 1.5);
+  P(g, 'sphlo', [.1, 2.2, 1.0], [.7, .9, .35], [0, 0, 0], { emi: CORE, cast: false });                 // göğüs çekirdeği
+  for (const s of [-1, 1]) { P(g, 'sphlo', [.3, 4.0, s * .35 + .1], [.18, .12, .18], [0, 0, 0], { emi: [1, .85, .3], cast: false });
+    L(0, 3.1, s * 1.9, 1.1, 1.1, 1.1); L(.2, 1.7, s * 2.2, 1.3, 1.6, 1.2); L(.5, .55, s * 2.3, 1.5, 1.2, 1.4);      // omuz, kol, yumruk
+    L(0, 0.6, s * .8, 1.0, 1.1, 1.0); L(.2, .1, s * .8, 1.3, .6, 1.3); }
+  for (const c of [[.9, 2.8, 1], [1, 1.5, -1.2], [-.8, 3, -1.1]]) P(g, 'dia', [c[0], c[1], c[2]], [.25, .8, .25], CORE, { emi: CORE, cast: false, rot: [.2, 0, .3] });
+  return { g, legs: [], arms: [] }; };
 
 // ===================== SES MOTORU (WebAudio, tamamen sentezlenmiş) =====================
 let AC = null, muted = false;
@@ -2663,10 +2677,11 @@ const dyn = {};            // animasyonlu nesne referansları
 (function buildCave() {
   const cv = new THREE.Group(); cv.scale.set(2.25, 1, 2.25); cave.add(cv);
   const rt = rockTex([.2, .15, .11]); rt.repeat.set(14, 14);
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({ map: rt, normalMap: nTex('gravel', 30, 30), normalScale: new THREE.Vector2(1.4, 1.4), roughness: .85, metalness: 0 }));
-  fl.rotation.x = -Math.PI / 2; fl.receiveShadow = false; cv.add(fl);
+  const fl = new THREE.Mesh((() => { const g = new THREE.PlaneGeometry(140, 140, 140, 140); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, CAVEH(p.getX(i) * 2.25, p.getZ(i) * 2.25)); g.computeVertexNormals(); return g; })(), new THREE.MeshStandardMaterial({ map: rt, normalMap: nTex('gravel', 30, 30), normalScale: new THREE.Vector2(1.4, 1.4), roughness: .85, metalness: 0 }));
+  fl.receiveShadow = false; cv.add(fl);
   const R = (() => { let a = 7; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
   const rm = new THREE.MeshStandardMaterial({ map: rt, roughness: 1, metalness: 0, flatShading: true });
+  { const wt = rockTex([.14, .11, .09]); wt.repeat.set(16, 2); const wall = new THREE.Mesh(new THREE.CylinderGeometry(31, 31, 14.4, 56, 1, true), new THREE.MeshStandardMaterial({ map: wt, roughness: 1, metalness: 0, side: THREE.BackSide, flatShading: true })); wall.position.y = 6.9; cv.add(wall); }
   for (let i = 0; i < 46; i++) { const a = i * 2 * Math.PI / 46, r = 27.5 + R() * 3;
     for (let j = 0; j < 3; j++) { const m = new THREE.Mesh(GEO.rock, rm); m.position.set(Math.cos(a) * r, j * 3.4 + 1.5, Math.sin(a) * r); m.scale.set(7 + R() * 3, 6 + R() * 2, 7 + R() * 3); m.rotation.y = R() * 6; cv.add(m); } }
   for (let i = 0; i < 30; i++) { const a = R() * 6.28, r = R() * 28; const m = new THREE.Mesh(GEO.cone, rm); m.position.set(Math.cos(a) * r, 12.5, Math.sin(a) * r); m.scale.set(1 + R() * 1.5, 3 + R() * 3, 1 + R() * 1.5); m.rotation.x = Math.PI; cv.add(m); }
@@ -3238,12 +3253,12 @@ function syncWorld(dt, t) {
   const inCave = S.loc === 'maden';
   { const mb = S.mobs || []; W2.mobM = W2.mobM || []; while (W2.mobM.length < mb.length) { W2.mobM.push(null); }
     W2.mobM.forEach((o, i) => { const m = mb[i]; if (!m || !inCave) { if (o) o.g.visible = false; return; }
-      if (!o || o.big !== !!m[3]) { if (o) o.g.removeFromParent(); const mm = (m[3] ? BUILD.golem : BUILD.orumcek)(); const g = mm.g; if (m[3]) g.scale.multiplyScalar(1.4); else g.scale.multiplyScalar(2.2); cave.add(g); o = W2.mobM[i] = { g, mm, big: !!m[3], ph: Math.random() * 6 }; }
-      const g = o.g; g.visible = true; const dx = S.px - m[0], dz = S.pz - m[1]; g.position.set(m[0], 0, m[1]); g.rotation.y = -Math.atan2(dz, dx); o.ph += .25; g.position.y = Math.abs(Math.sin(o.ph)) * (o.big ? .15 : .08); });
+      if (!o || o.big !== !!m[3]) { if (o) o.g.removeFromParent(); const mm = (m[3] ? BUILD.mineGolem : BUILD.orumcek)(); const g = mm.g; if (m[3]) g.scale.multiplyScalar(1.1); else g.scale.multiplyScalar(2.2); cave.add(g); o = W2.mobM[i] = { g, mm, big: !!m[3], ph: Math.random() * 6 }; }
+      const g = o.g; g.visible = true; const dx = S.px - m[0], dz = S.pz - m[1]; g.position.set(m[0], 0, m[1]); g.rotation.y = -Math.atan2(dz, dx); o.ph += .25; g.position.y = CAVEH(m[0], m[1]) + Math.abs(Math.sin(o.ph)) * (o.big ? .15 : .08); });
     W2.fallM = W2.fallM || []; const fl = S.falls || []; while (W2.fallM.length < fl.length) { const m = new THREE.Mesh(new THREE.RingGeometry(2.2, 3.2, 28), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: .7, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = .08; cave.add(m); W2.fallM.push(m); }
-    W2.fallM.forEach((m, i) => { m.visible = inCave && i < fl.length; if (m.visible) { m.position.x = fl[i][0]; m.position.z = fl[i][1]; m.material.opacity = .35 + .35 * Math.sin(G.t * 14); } }); }
-  { const gs = S.gas || []; W2.gas = W2.gas || []; while (W2.gas.length < gs.length) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0x66ff55, transparent: true, opacity: .22, depthWrite: false })); m.renderOrder = 2; cave.add(m); W2.gas.push(m); }
-    W2.gas.forEach((m, i) => { m.visible = inCave && i < gs.length; if (m.visible) { const g = gs[i], b = 1 + .08 * Math.sin(G.t * 2 + i); m.position.set(g[0], 1.2, g[1]); m.scale.set(g[2] * b, 2.2, g[2] * b); } }); }
+    W2.fallM.forEach((m, i) => { m.visible = inCave && i < fl.length; if (m.visible) { m.position.x = fl[i][0]; m.position.z = fl[i][1]; m.position.y = .1 + CAVEH(fl[i][0], fl[i][1]); m.material.opacity = .35 + .35 * Math.sin(G.t * 14); } }); }
+  { const gs = S.gas || []; W2.gas = W2.gas || []; while (W2.gas.length < gs.length) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0x44cc44, transparent: true, opacity: .1, depthWrite: false })); m.renderOrder = 2; cave.add(m); W2.gas.push(m); }
+    W2.gas.forEach((m, i) => { m.visible = inCave && i < gs.length; if (m.visible) { const g = gs[i], b = 1 + .08 * Math.sin(G.t * 2 + i); m.position.set(g[0], 1.2 + CAVEH(g[0], g[1]), g[1]); m.scale.set(g[2] * b, 2.2, g[2] * b); } }); }
   surface.visible = !inCave; cave.visible = inCave; dyn.dust.visible = !inCave;
   for (const l of [sun, coreLight, pcLight, mineLight]) l.visible = !inCave && (l !== sun || quality >= 0);
   lamp.visible = inCave; cave.children.forEach(o => { if (o.isLight) o.visible = inCave; });
@@ -3281,7 +3296,7 @@ function syncWorld(dt, t) {
   if (inCave) {
     const seen = new Set();
     for (const n of S.nodes) { const key = `${n[0].toFixed(2)}_${n[1].toFixed(2)}_${n[2]}`; seen.add(key); let g = pools.nodes.get(key);
-      if (!g) { g = buildOre(n[2]); g.position.set(n[0], 0, n[1]); g.rotation.y = n[0] * 3.1 + n[1]; pools.nodes.set(key, g); }
+      if (!g) { g = buildOre(n[2]); g.position.set(n[0], CAVEH(n[0], n[1]) - .05, n[1]); g.rotation.y = n[0] * 3.1 + n[1]; pools.nodes.set(key, g); }
       const f = Math.max(.25, n[3] / n[4]); g.scale.set(1, .5 + .5 * f, 1); }
     for (const [key, g] of pools.nodes) if (!seen.has(key)) { g.removeFromParent(); pools.nodes.delete(key); }
     while (pools.miners.length < S.miners.length) pools.miners.push(buildMiner(cave));
@@ -3626,7 +3641,7 @@ function frame(now) {
     const sh = FX.shake > 0 ? FX.shake * FX.shake * .35 : 0;
     G.px = G.px === undefined ? S.px : lerp(G.px, S.px, 1 - Math.exp(-40 * dt)); G.pz = G.pz === undefined ? S.pz : lerp(G.pz, S.pz, 1 - Math.exp(-40 * dt));
     if (Math.hypot(G.px - S.px, G.pz - S.pz) > 5) { G.px = S.px; G.pz = S.pz; }
-    G.th = (G.th ?? 0) + (TH(G.px, G.pz) - (G.th ?? 0)) * .35; eye = [G.px + rnd(-sh, sh), 1.7 + G.th + G.bobY + rnd(-sh, sh), G.pz + rnd(-sh, sh)]; G.eye = eye;
+    G.th = (G.th ?? 0) + ((S.loc === 'maden' ? CAVEH(G.px, G.pz) : TH(G.px, G.pz)) - (G.th ?? 0)) * .35; eye = [G.px + rnd(-sh, sh), 1.7 + G.th + G.bobY + rnd(-sh, sh), G.pz + rnd(-sh, sh)]; G.eye = eye;
     const cp = Math.cos(G.pitch); look = [eye[0] + Math.cos(G.yaw) * cp, eye[1] + Math.sin(G.pitch), eye[2] + Math.sin(G.yaw) * cp];
     if (G.tps && G.front && G.miku && S.php > 0) { const fd = G.frontD || 2.6; eye = [G.px + Math.cos(G.yaw) * fd, 1.75, G.pz + Math.sin(G.yaw) * fd]; look = [G.px, 1.62, G.pz]; } else if (G.tps && G.miku && S.php > 0) { const d = 4.2, lift = 1.1 + Math.max(0, -G.pitch) * 2; eye = [eye[0] - Math.cos(G.yaw) * cp * d - Math.sin(G.yaw) * .6, Math.max(.5, eye[1] - Math.sin(G.pitch) * d + lift * .5), eye[2] - Math.sin(G.yaw) * cp * d + Math.cos(G.yaw) * .6]; look = [G.px + Math.cos(G.yaw) * 6, 1.6 + Math.sin(G.pitch) * 6, G.pz + Math.sin(G.yaw) * 6]; }
   }
