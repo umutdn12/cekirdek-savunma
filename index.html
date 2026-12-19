@@ -1073,6 +1073,7 @@ class Sim:
             hp = {"demir": 2.5, "kristal": 4.0, "hucre": 6.0, "altin": 5.0, "plazma": 7.0, "void": 9.0}[t] * (1 + 0.25 * (d_ - 1))
             self.nodes.append([x, z, t, hp, hp])
         self.gas = []
+        if d_ >= 2: self.cave_mobs.append([30.0, -30.0, (400 + 40 * self.wave) * d_, 1])   # maden canavarı
         for _ in range(3 * (d_ - 1) + 2 * (d_ >= 2)):
             x, z = self.rng.uniform(-45, 40), self.rng.uniform(-45, 32)
             if math.hypot(x, z - 40) > 12: self.gas.append([x, z, self.rng.uniform(3.2, 5.2)])
@@ -1119,8 +1120,9 @@ class Sim:
                 self.hurt_player((5 + self.wave * 0.2) * dt * max(0.3, 1 - 0.25 * self.lv["kask_lamba"]))
         for m in self.cave_mobs:
             dx, dz = self.px - m[0], self.pz - m[1]; d = math.hypot(dx, dz) or 1
-            if d > 1.3: m[0] += dx / d * 4.2 * dt; m[1] += dz / d * 4.2 * dt
-            else: self.hurt_player(7 * dt)
+            big = len(m) > 3
+            if d > (2.4 if big else 1.3): m[0] += dx / d * (3.0 if big else 4.2) * dt; m[1] += dz / d * (3.0 if big else 4.2) * dt
+            else: self.hurt_player((16 if big else 7) * dt)
 
     def mine_step_player(self, a, dt):
         if not a.fire: self.mine_combo = max(0.0, self.mine_combo - dt * 1.5); return
@@ -1133,7 +1135,14 @@ class Sim:
         for m in self.cave_mobs:                       # kazma aynı zamanda silah
             rx, rz = m[0] - self.px, m[1] - self.pz
             if 0 < rx * c + rz * s < 6 and abs(-rx * s + rz * c) < 1.2: m[2] -= 40 * self.dmg_mult() * dt; self.events.append(("mobhit", m[0], m[1]))
-        self.cave_mobs = [m for m in self.cave_mobs if m[2] > 0 or self.events.append(("mobdie", m[0], m[1])) or False]
+        alive = []
+        for m in self.cave_mobs:
+            if m[2] > 0: alive.append(m); continue
+            self.events.append(("mobdie", m[0], m[1]))
+            if len(m) > 3:
+                r = (300 + 60 * self.wave) * self.mine_depth; self.money += r; self.total_money += r; self.res["hucre"] += 2 * self.mine_depth; self.res["kristal"] += 4 * self.mine_depth
+                self.events.append(("loot", "hucre", 2 * self.mine_depth, m[0], m[1])); self.stats["boss"] += 1
+        self.cave_mobs = alive
         if best:
             self.mine_combo = min(1.0, self.mine_combo + dt * 0.35)
             best[3] -= dt * (1 + 0.35 * self.lv["kazma"]) * (1 + 0.15 * self.lv["maden_arabasi"]) * (1 + self.mine_combo)
@@ -1825,7 +1834,7 @@ def snap():
          "nodes": [list(n) for n in g.nodes], "miners": [[m[0], m[1], (m[2][0] if m[2] else None), (m[2][1] if m[2] else None)] for m in g.miners],
          "miners_n": len(g.miners), "lv": g.lv, "over": g.over, "kills": g.kills, "stats": g.stats, "mined": g.mined,
          "total_money": g.total_money, "tp": [list(p) for p in g.turret_positions()], "respawn": g.respawn,
-         "timeslow": g.timeslow, "mod": g.mod, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "gas": [list(x) for x in getattr(g, "gas", [])], "mobs": [[m[0], m[1], m[2]] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "combo": g.mine_combo, "world": g.world, "depth": g.mine_depth, "wname": S.WORLDS[g.world % len(S.WORLDS)],
+         "timeslow": g.timeslow, "mod": g.mod, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "gas": [list(x) for x in getattr(g, "gas", [])], "mobs": [[m[0], m[1], m[2], 1 if len(m) > 3 else 0] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "combo": g.mine_combo, "world": g.world, "depth": g.mine_depth, "wname": S.WORLDS[g.world % len(S.WORLDS)],
          "out": [[o["x"], o["z"], o["lvl"], 1 if o["alive"] else 0, o["fac"]] for o in g.outposts], "chests": [list(c) for c in g.chests], "wild": [list(p) for p in g.wild_pets], "pets": g.pets,
          "bw": [[w[0], w[1], w[2], w[3], 1 if w[4] else 0] for w in g.bwalls], "quests": g.quests, "ach": sorted(g.ach), "combo": getattr(g, "combo", 0), "bestc": getattr(g, "best_combo", 0), "ammo": getattr(g, "ammo", 0), "kills": g.kills, "wx": getattr(g, "wx", ""), "cards": g.cards, "fs": g.fs, "merchant": g.merchant,
          "g": ([g.guest["px"], g.guest["pz"], g.guest["yaw"], g.guest["php"], g.guest["weapon"], g.guest["loc"]] if getattr(g, "guest", None) else None), "elite": [id(e) for e in g.enemies if e.elite], "stun": [id(e) for e in g.enemies if e.stun_t > 0], "ev": ACC["ev"], "near_pc": g.near_computer()}
@@ -1889,6 +1898,9 @@ def spawnall():
 
 def setlv(k, v):
     G.lv[k] = int(v); return 1
+
+def setdepth(n):
+    G.mine_depth = int(n); G.gen_mine(); return 1
 </script>
 <script>window.PYODIDE_BASE="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -3224,6 +3236,12 @@ const hpFrac = () => S.chp / S.cmax;
 let coreMats = null;
 function syncWorld(dt, t) {
   const inCave = S.loc === 'maden';
+  { const mb = S.mobs || []; W2.mobM = W2.mobM || []; while (W2.mobM.length < mb.length) { W2.mobM.push(null); }
+    W2.mobM.forEach((o, i) => { const m = mb[i]; if (!m || !inCave) { if (o) o.g.visible = false; return; }
+      if (!o || o.big !== !!m[3]) { if (o) o.g.removeFromParent(); const mm = (m[3] ? BUILD.golem : BUILD.orumcek)(); const g = mm.g; if (m[3]) g.scale.multiplyScalar(1.4); else g.scale.multiplyScalar(2.2); cave.add(g); o = W2.mobM[i] = { g, mm, big: !!m[3], ph: Math.random() * 6 }; }
+      const g = o.g; g.visible = true; const dx = S.px - m[0], dz = S.pz - m[1]; g.position.set(m[0], 0, m[1]); g.rotation.y = -Math.atan2(dz, dx); o.ph += .25; g.position.y = Math.abs(Math.sin(o.ph)) * (o.big ? .15 : .08); });
+    W2.fallM = W2.fallM || []; const fl = S.falls || []; while (W2.fallM.length < fl.length) { const m = new THREE.Mesh(new THREE.RingGeometry(2.2, 3.2, 28), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: .7, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = .08; cave.add(m); W2.fallM.push(m); }
+    W2.fallM.forEach((m, i) => { m.visible = inCave && i < fl.length; if (m.visible) { m.position.x = fl[i][0]; m.position.z = fl[i][1]; m.material.opacity = .35 + .35 * Math.sin(G.t * 14); } }); }
   { const gs = S.gas || []; W2.gas = W2.gas || []; while (W2.gas.length < gs.length) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0x66ff55, transparent: true, opacity: .22, depthWrite: false })); m.renderOrder = 2; cave.add(m); W2.gas.push(m); }
     W2.gas.forEach((m, i) => { m.visible = inCave && i < gs.length; if (m.visible) { const g = gs[i], b = 1 + .08 * Math.sin(G.t * 2 + i); m.position.set(g[0], 1.2, g[1]); m.scale.set(g[2] * b, 2.2, g[2] * b); } }); }
   surface.visible = !inCave; cave.visible = inCave; dyn.dust.visible = !inCave;
@@ -3658,7 +3676,7 @@ async function boot() {
     py.FS.writeFile('sim.py', $('simpy').textContent); py.runPython($('bridgepy').textContent);
     K = JSON.parse(py.runPython('static()')); K.DT = K.c.DT; Object.assign(K, K.c);
     const pn = py.globals.get('new'), ps = py.globals.get('step'), pd = py.globals.get('demo');
-    window.pyNew = (s, d) => pn(s, d); window.pyTp = py.globals.get('tp'); window.pyBonus = py.globals.get('bonus'); window.pySpawn = py.globals.get('spawnall'); window.pySetLv = py.globals.get('setlv'); window.pyJoin = py.globals.get('guest_join'); window.pyLeave = py.globals.get('guest_leave'); window.pyGuest = py.globals.get('guest_set'); window.pySave = py.globals.get('save'); window.pyLoad = py.globals.get('load'); pyStep = (...a) => ps(...a);
+    window.pyNew = (s, d) => pn(s, d); window.pyTp = py.globals.get('tp'); window.pyBonus = py.globals.get('bonus'); window.pySpawn = py.globals.get('spawnall'); window.pySetLv = py.globals.get('setlv'); window.pyDepth = py.globals.get('setdepth'); window.pyJoin = py.globals.get('guest_join'); window.pyLeave = py.globals.get('guest_leave'); window.pyGuest = py.globals.get('guest_set'); window.pySave = py.globals.get('save'); window.pyLoad = py.globals.get('load'); pyStep = (...a) => ps(...a);
     S = JSON.parse(pd());
     $('loading').style.display = 'none'; $('title').style.display = 'flex'; G.state = 'title'; refreshCont();
     setQuality(window.__q ?? 2);
