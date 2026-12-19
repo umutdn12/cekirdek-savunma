@@ -1072,6 +1072,10 @@ class Sim:
             if d_ >= 2 and self.rng.random() < 0.05 * (d_ - 1): t = "plazma" if d_ == 2 or self.rng.random() < 0.5 else "void"
             hp = {"demir": 2.5, "kristal": 4.0, "hucre": 6.0, "altin": 5.0, "plazma": 7.0, "void": 9.0}[t] * (1 + 0.25 * (d_ - 1))
             self.nodes.append([x, z, t, hp, hp])
+        self.gas = []
+        for _ in range(3 * (d_ - 1) + 2 * (d_ >= 2)):
+            x, z = self.rng.uniform(-45, 40), self.rng.uniform(-45, 32)
+            if math.hypot(x, z - 40) > 12: self.gas.append([x, z, self.rng.uniform(3.2, 5.2)])
         self.miners = [[0.0, 46.0, None] for _ in range(self.lv["madenci"])]
 
     def mine_yield(self, t):
@@ -1110,6 +1114,9 @@ class Sim:
         if self.mob_t <= 0 and len(self.cave_mobs) < (8 + self.wave // 2) * self.mine_depth:
             self.mob_t = self.rng.uniform(12, 22); a = self.rng.uniform(0, 2 * math.pi)
             self.cave_mobs.append([math.cos(a) * 44, math.sin(a) * 44, (12 + 2 * self.wave) * (1 + 0.5 * (self.mine_depth - 1))])
+        for gs in getattr(self, "gas", []):
+            if math.hypot(self.px - gs[0], self.pz - gs[1]) < gs[2]:
+                self.hurt_player((5 + self.wave * 0.2) * dt * max(0.3, 1 - 0.25 * self.lv["kask_lamba"]))
         for m in self.cave_mobs:
             dx, dz = self.px - m[0], self.pz - m[1]; d = math.hypot(dx, dz) or 1
             if d > 1.3: m[0] += dx / d * 4.2 * dt; m[1] += dz / d * 4.2 * dt
@@ -1818,7 +1825,7 @@ def snap():
          "nodes": [list(n) for n in g.nodes], "miners": [[m[0], m[1], (m[2][0] if m[2] else None), (m[2][1] if m[2] else None)] for m in g.miners],
          "miners_n": len(g.miners), "lv": g.lv, "over": g.over, "kills": g.kills, "stats": g.stats, "mined": g.mined,
          "total_money": g.total_money, "tp": [list(p) for p in g.turret_positions()], "respawn": g.respawn,
-         "timeslow": g.timeslow, "mod": g.mod, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "mobs": [[m[0], m[1], m[2]] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "combo": g.mine_combo, "world": g.world, "depth": g.mine_depth, "wname": S.WORLDS[g.world % len(S.WORLDS)],
+         "timeslow": g.timeslow, "mod": g.mod, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "gas": [list(x) for x in getattr(g, "gas", [])], "mobs": [[m[0], m[1], m[2]] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "combo": g.mine_combo, "world": g.world, "depth": g.mine_depth, "wname": S.WORLDS[g.world % len(S.WORLDS)],
          "out": [[o["x"], o["z"], o["lvl"], 1 if o["alive"] else 0, o["fac"]] for o in g.outposts], "chests": [list(c) for c in g.chests], "wild": [list(p) for p in g.wild_pets], "pets": g.pets,
          "bw": [[w[0], w[1], w[2], w[3], 1 if w[4] else 0] for w in g.bwalls], "quests": g.quests, "ach": sorted(g.ach), "combo": getattr(g, "combo", 0), "bestc": getattr(g, "best_combo", 0), "ammo": getattr(g, "ammo", 0), "kills": g.kills, "wx": getattr(g, "wx", ""), "cards": g.cards, "fs": g.fs, "merchant": g.merchant,
          "g": ([g.guest["px"], g.guest["pz"], g.guest["yaw"], g.guest["php"], g.guest["weapon"], g.guest["loc"]] if getattr(g, "guest", None) else None), "elite": [id(e) for e in g.enemies if e.elite], "stun": [id(e) for e in g.enemies if e.stun_t > 0], "ev": ACC["ev"], "near_pc": g.near_computer()}
@@ -3217,6 +3224,8 @@ const hpFrac = () => S.chp / S.cmax;
 let coreMats = null;
 function syncWorld(dt, t) {
   const inCave = S.loc === 'maden';
+  { const gs = S.gas || []; W2.gas = W2.gas || []; while (W2.gas.length < gs.length) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0x66ff55, transparent: true, opacity: .22, depthWrite: false })); m.renderOrder = 2; cave.add(m); W2.gas.push(m); }
+    W2.gas.forEach((m, i) => { m.visible = inCave && i < gs.length; if (m.visible) { const g = gs[i], b = 1 + .08 * Math.sin(G.t * 2 + i); m.position.set(g[0], 1.2, g[1]); m.scale.set(g[2] * b, 2.2, g[2] * b); } }); }
   surface.visible = !inCave; cave.visible = inCave; dyn.dust.visible = !inCave;
   for (const l of [sun, coreLight, pcLight, mineLight]) l.visible = !inCave && (l !== sun || quality >= 0);
   lamp.visible = inCave; cave.children.forEach(o => { if (o.isLight) o.visible = inCave; });
