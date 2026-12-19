@@ -1432,6 +1432,15 @@ class Sim:
             else: return out
         return inn
 
+    def wall_on_line(self, x0, z0, x1, z1):
+        """x0,z0 -> x1,z1 doğrusunu kesen, düşmana en yakın canlı duvar (yoksa None)."""
+        dx, dz = x1 - x0, z1 - z0; L = math.hypot(dx, dz) or 1; c, s = dx / L, dz / L; best = None; bt = L
+        for w in self.bwalls + self.walls:
+            if w[2] <= 0: continue
+            rx, rz = w[0] - x0, w[1] - z0; t = rx * c + rz * s
+            if 0.5 < t < bt and abs(-rx * s + rz * c) < 1.3: best, bt = w, t
+        return best
+
     def wall_block(self, e, tx, tz, dt, tslow):
         dx, dz = tx - e.x, tz - e.z
         dd = math.hypot(dx, dz) or 1
@@ -1469,6 +1478,16 @@ class Sim:
                 e.cd = 9.0; self.events.append(("slam", e.x, e.z))
                 if math.hypot(self.px - e.x, self.pz - e.z) < 11: self.hurt_player(35)
         dmg = e.dps * dt
+        if e.rng > 6 and e.kind != "havan" and self.loc == "yuzey":
+            w = self.wall_on_line(e.x, e.z, tx, tz)
+            if w:   # menzilli saldırı duvara çarpar
+                w[2] -= dmg * 0.8; self.events.append(("wallhit", w[0], w[1]))
+                if e.kind == "nisanci":
+                    e.cd -= dt
+                    if e.cd <= 0: e.cd = 0.5; self.events.append(("snipe", e.x, e.z, w[0], w[1]))
+                if w[2] <= 0:
+                    (self.walls if w in self.walls else self.bwalls).remove(w); self.events.append(("walldown", w[0], w[1]))
+                return
         if e.kind == "kirici": dmg *= 1.6
         if e.kind == "vampir": e.hp = min(e.max_hp, e.hp + dmg * 0.5)
         if e.kind == "elektrik":
@@ -2410,6 +2429,10 @@ function makeEnv(S, t, title) {
 }
 function applyEnv(env, eye, t, ctr) {
   const c3 = a => new THREE.Color(a[0], a[1], a[2]);
+  { if (!window.__rays) { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const x = cv.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(255,240,200,0)'); gr.addColorStop(.35, 'rgba(255,240,200,.9)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 256); const gh = x.createLinearGradient(0, 0, 64, 0); gh.addColorStop(0, 'rgba(0,0,0,1)'); gh.addColorStop(.5, 'rgba(0,0,0,0)'); gh.addColorStop(1, 'rgba(0,0,0,1)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = gh; x.fillRect(0, 0, 64, 256);
+      const tex = new THREE.CanvasTexture(cv), grp = new THREE.Group(); for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(10 + (i % 3) * 5, 70), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0 })); m.userData.o = Math.random() * 6; m.frustumCulled = false; grp.add(m); } scene.add(grp); window.__rays = grp; }
+    const rg = window.__rays, vis = !env.cave && env.day > .35 && !(typeof G !== 'undefined' && G.wx && G.wx !== 'kar'); rg.visible = vis;
+    if (vis) { const sd = new THREE.Vector3(...env.sunDir); if (sd.y > .08 && sd.y < .75) rg.children.forEach((m, i) => { const a = (i / 7) * 2 - 1; m.position.set(eye.x + sd.x * 40 + a * 28, 18, eye.z + sd.z * 40 + Math.sin(i * 2.3) * 22); m.lookAt(eye.x, 18, eye.z); m.rotation.z += Math.atan2(sd.x, 1) * .2; m.material.opacity = .05 * Math.min(1, (env.day - .35) * 2) * (.7 + .3 * Math.sin(t * .5 + m.userData.o)); }); else rg.visible = false; } }
   scene.fog.color.copy(c3(env.fog)); scene.fog.density = env.fogDen;
   { const w = (typeof G !== 'undefined' && G.wx) || ''; if (w && !env.cave) { const tc = { kum: [.78, .6, .38], yagmur: [.35, .4, .45], kar: [.82, .87, .93] }[w]; scene.fog.color.lerp(new THREE.Color(...tc), .6); scene.fog.density *= w === 'kum' ? 3.2 : 1.8; }
     if (!window.__precip) { const n = 2500, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); const m = new THREE.PointsMaterial({ size: .12, transparent: true, opacity: .7, depthWrite: false, color: 0xffffff }); const P = new THREE.Points(g, m); P.frustumCulled = false; scene.add(P); window.__precip = { P, n, t: 0 }; for (let i = 0; i < n; i++) { const a = g.attributes.position.array; a[i * 3] = (Math.random() - .5) * 60; a[i * 3 + 1] = Math.random() * 25; a[i * 3 + 2] = (Math.random() - .5) * 60; } }
@@ -2505,6 +2528,12 @@ const dyn = {};            // animasyonlu nesne referansları
       const trunk = new THREE.CylinderGeometry(.12, .22, 1, 6); trunk.translate(0, .5, 0); const crown = new THREE.IcosahedronGeometry(.5, 1);
       const tf = (isCrown) => (p, s3, e, c) => { const h = 2.5 + Rr() * 4.5, w = .8 + Rr() * 1.2; e.set(0, Rr() * 6, 0); if (!isCrown) { s3.set(1, h, 1); c.setHSL(.07, .3, .1 + Rr() * .05); Rr(); Rr(); } else { Rr(); p.y += h * .95; s3.set(w * 2.2, w * 1.5, w * 2.2); c.setHSL(.3 + Rr() * .14, .32, .1 + Rr() * .07); } };
       mk(trunk, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 170, tf(false), 9091); mk(crown, new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, flatShading: true }), 170, tf(true), 9091); }
+    { // mantarlar (gövde + şapka) ve parlayan kristaller
+      const stem = new THREE.CylinderGeometry(.1, .14, 1, 6); stem.translate(0, .5, 0); const cap = new THREE.SphereGeometry(.5, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+      const mf = (isCap) => (p, s3, e, c) => { const h = .5 + Rr() * 1.6, w = .5 + Rr() * .9; e.set(0, Rr() * 6, 0); const hue = Rr(); Rr(); Rr(); if (!isCap) { s3.set(1, h, 1); c.setHSL(.1, .2, .5); } else { p.y += h; s3.set(w * 1.6, w * .9, w * 1.6); c.setHSL(hue < .5 ? .93 : .55, .55, .4); } };
+      mk(stem, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 260, mf(false), 31337); mk(cap, new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, emissive: 0x220a18, emissiveIntensity: .5 }), 260, mf(true), 31337);
+      const cr = new THREE.OctahedronGeometry(.5, 0); cr.scale(.6, 1.9, .6); cr.translate(0, .9, 0);
+      mk(cr, new THREE.MeshBasicMaterial({ fog: true }), 160, (p, s3, e, c) => { const h = .6 + Rr() * 1.8; s3.set(h * .8, h, h * .8); e.set((Rr() - .5) * .5, Rr() * 6, (Rr() - .5) * .5); const k = Rr() < .5 ? [.2, 1.5, 2] : [1.6, .4, 2]; c.setRGB(k[0], k[1], k[2]); }, 5151); }
     const bush = new THREE.IcosahedronGeometry(.5, 1); bush.translate(0, .35, 0);
     mk(bush, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: true }), 900, (p, s3, e, c) => { const w = .8 + Rr() * 1.6; s3.set(w, w * (.6 + Rr() * .5), w); e.set(0, Rr() * 6, 0); c.setHSL(.08 + Rr() * .07, .3, .07 + Rr() * .07); });
     // biyolüminesan bitkiler: ince sap + parlayan başlık (bloom ile ışıldar)
