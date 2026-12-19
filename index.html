@@ -2503,7 +2503,7 @@ const dyn = {};            // animasyonlu nesne referansları
     mk(blade, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 16000, (p, s3, e, c) => { const h = .35 + Rr() * .7; s3.set(1, h, 1); e.set((Rr() - .5) * .5, Rr() * 6, (Rr() - .5) * .5); c.setHSL(.1 + Rr() * .07, .35 + Rr() * .2, .16 + Rr() * .14); });
     { // yabancı ağaçlar (gövde + taç), aynı tohum = aynı konum
       const trunk = new THREE.CylinderGeometry(.12, .22, 1, 6); trunk.translate(0, .5, 0); const crown = new THREE.IcosahedronGeometry(.5, 1);
-      const tf = (isCrown) => (p, s3, e, c) => { const h = 2.5 + Rr() * 4.5, w = .8 + Rr() * 1.2; e.set(0, Rr() * 6, 0); if (!isCrown) { s3.set(1, h, 1); c.setHSL(.07, .3, .1 + Rr() * .05); } else { Rr(); p.y += h * .95; s3.set(w * 2.2, w * 1.5, w * 2.2); c.setHSL(.3 + Rr() * .14, .32, .1 + Rr() * .07); } };
+      const tf = (isCrown) => (p, s3, e, c) => { const h = 2.5 + Rr() * 4.5, w = .8 + Rr() * 1.2; e.set(0, Rr() * 6, 0); if (!isCrown) { s3.set(1, h, 1); c.setHSL(.07, .3, .1 + Rr() * .05); Rr(); Rr(); } else { Rr(); p.y += h * .95; s3.set(w * 2.2, w * 1.5, w * 2.2); c.setHSL(.3 + Rr() * .14, .32, .1 + Rr() * .07); } };
       mk(trunk, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 170, tf(false), 9091); mk(crown, new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, flatShading: true }), 170, tf(true), 9091); }
     const bush = new THREE.IcosahedronGeometry(.5, 1); bush.translate(0, .35, 0);
     mk(bush, new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: true }), 900, (p, s3, e, c) => { const w = .8 + Rr() * 1.6; s3.set(w, w * (.6 + Rr() * .5), w); e.set(0, Rr() * 6, 0); c.setHSL(.08 + Rr() * .07, .3, .07 + Rr() * .07); });
