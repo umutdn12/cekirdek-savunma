@@ -3439,6 +3439,7 @@ async function netJoin(code, again) {
   try { await loadPeerJS(); } catch (e) { toast(e.message, 5); return; }
   NET.role = 'guest'; NET.code = code; NET.done = false; NET.key = sessionStorage.cs_key || (sessionStorage.cs_key = randCode() + randCode()); if (NET.peer) try { NET.peer.destroy(); } catch (e) { }
   const peer = NET.peer = new Peer(window.PEER_CFG || {}); if (!again) toast('Bağlanılıyor...', 5);
+  setTimeout(() => { if (NET.peer === peer && NET.role === 'guest' && !NET.done && !(NET.conn && NET.conn.open)) netRetry(); }, again ? 5000 : 9000);   // ne açılan ne hata veren bağlantı beklemede kalmasın
   peer.on('error', e => { if (NET.peer !== peer) return; if (again || NET.tries) { netRetry(); return; } toast(e.type === 'peer-unavailable' ? 'Oda bulunamadı: kod yanlış ya da oda kapalı' : 'Bağlantı hatası: ' + e.type, 6); });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
   peer.on('open', () => { if (NET.peer !== peer || NET.conn && NET.conn.open) return;
@@ -3701,7 +3702,7 @@ function drawCmd() {
     h += S.merchant ? `<p class="lead">Gezgin tüccar gemiye geldi. Bir sonraki dalgada gider. Paran: ${M | 0}</p>` + it.map(([n, d, c], i) => act(n, d, c + ' para', M < c ? 'Paran yetmiyor' : '', `data-m="${i}"`)).join('') : '<p class="lead">Tüccar şu an yok. Çift sayılı gecelerin şafağında gemiye gelir.</p>'; }
   if (cmdTab === 'gorev') h += '<p class="lead">Günlük görevler (tamamlayınca para ve enerji hücresi)</p>' + S.quests.map(q => `<div class="row ${q.done ? 'sel' : ''}"><div class="rt"><b>${q.name}</b><span>${q.got}/${q.n}</span></div><b>${q.done ? '✔ Tamam' : q.reward + ' para'}</b></div>`).join('') + '<p class="lead">Başarımlar</p>' + Object.entries(K.ach).map(([k, n]) => `<div class="row ${S.ach.includes(k) ? 'sel' : ''}"><div class="rt"><b>${n}</b></div><b>${S.ach.includes(k) ? '✔' : '—'}</b></div>`).join('');
   if (cmdTab === 'ayar') h += ['master:Genel ses', 'sfx:Efekt sesi', 'music:Müzik', 'amb:Ortam sesi'].map(s => { const [k, n] = s.split(':'); return `<div class="row"><div class="rt"><b>${n}</b></div><input type="range" min="0" max="1" step=".05" value="${AUD.vol[k]}" data-v="${k}"></div>`; }).join('') +
-    `<div class="row"><div class="rt"><b>Fare hassasiyeti</b></div><input type="range" min=".2" max="2.5" step=".05" value="${+localStorage.getItem('cs_sens') || 1}" data-s="1"></div>` +
+    `<div class="row"><div class="rt"><b>Fare hassasiyeti</b></div><input type="range" min=".05" max="3" step=".05" value="${+localStorage.getItem('cs_sens') || 1}" data-s="1"></div>` +
     `<div class="row"><div class="rt"><b>Grafik kalitesi</b><span>${['Düşük', 'Orta', 'Yüksek', 'Ultra'][quality]}</span></div><button data-q="1">Değiştir</button></div>` +
     `<div class="row"><div class="rt"><b>Co-op adın</b><span>Arkadaşların bu adı görür.</span></div><input id="cname" maxlength="14" placeholder="Oyuncu" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:8px;color:#fff;font:600 14px inherit;padding:8px 10px;width:150px"></div>` + '<p class="lead">Tüm tuşlar duraklatma ekranında (ESC).</p>';
   cmdEl.innerHTML = h + '</div></div>';
@@ -3719,7 +3720,7 @@ function showCards() {
   if (!S.cards.length) { cardsEl.style.display = 'none'; cardsEl.dataset.k = ''; return; }
   if (cardsEl.dataset.k === S.cards.join()) return; cardsEl.dataset.k = S.cards.join(); cardsEl.style.display = 'flex'; try { document.exitPointerLock(); } catch (e) { } G.shop = true;
   cardsEl.innerHTML = S.cards.map((c, i) => `<div class="c" data-i="${i}"><b>Şafak kartı</b>${K.cards[c].replace('%d', N(150 + 40 * S.wave))}</div>`).join('');
-  cardsEl.querySelectorAll('.c').forEach(el => el.onclick = () => { pending.card = +el.dataset.i; cardsEl.style.display = 'none'; G.shop = false; sfx('buy'); lockPointer(); });
+  cardsEl.querySelectorAll('.c').forEach(el => el.onclick = () => { pending.card = +el.dataset.i; cardsEl.style.display = 'none'; G.shop = cmdOpen || shopEl.style.display === 'flex'; sfx('buy'); if (wantLock()) lockPointer(); });
 }
 // minimap + görev takibi (HUD tuvaline eklenir)
 function drawHud2() {
@@ -4215,26 +4216,31 @@ function closeShop() { G.shop = false; shopEl.style.display = 'none'; tipEl.styl
 $('shopclose').onclick = closeShop; $('nightbtn').onclick = () => { pending.night = true; closeShop(); };
 
 // ===================== GİRDİ =====================
-function lockPointer() { try { let r; try { r = canvasEl.requestPointerLock({ unadjustedMovement: true }); } catch (e0) { r = canvasEl.requestPointerLock?.(); } if (r && r.catch) r.catch(() => { try { const r2 = canvasEl.requestPointerLock(); if (r2 && r2.catch) r2.catch(() => { dragLook = true; }); } catch (e2) { dragLook = true; } }); } catch (e) { dragLook = true; } }
-{ const relock = () => { if (G.state === 'play' && !G.shop && !locked && !dragLook && document.pointerLockElement !== canvasEl) lockPointer(); };
-  document.addEventListener('mousedown', relock, true); document.addEventListener('keydown', relock, true); document.addEventListener('mouseup', relock, true); }
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvasEl; if (!locked && G.state === 'play' && !G.shop && !dragLook) setPause(true); });
-document.addEventListener('pointerlockerror', () => { dragLook = true; });
-canvasEl.addEventListener('mousedown', (e) => { audioInit(); if (AC && AC.state === 'suspended') AC.resume(); if (G.state === 'play' && !G.shop) { if (!locked && !dragLook) lockPointer(); if (e.button === 0) mouseDown = true; if (e.button === 2 && (locked || !dragLook)) G.aim = true; if (e.button === 1) { pending.hook = true; e.preventDefault(); } } });
+// Fare kilidi: Chrome, ESC'den sonraki ~1,3 sn içinde isteği reddeder. Reddedilince vazgeçilmez: kısa süre sonra ve her tıklama/tuşta yeniden istenir,
+// kilit gelene kadar da fare hareketi kamerayı çevirir. Kilit hiç verilmeyen yerde (gömülü sayfa) böyle devam eder.
+let lockT = 0, lockN = 0, lockTm = 0; const wantLock = () => G.state === 'play' && !G.shop;
+function lockPointer() { if (locked || !canvasEl.requestPointerLock) { dragLook = !locked; return; } const fail = () => { if (locked) return; dragLook = true; if (++lockN < 6 && !lockTm) lockTm = setTimeout(() => { lockTm = 0; if (wantLock() && !locked) lockPointer(); }, 700); };
+  const plain = () => { try { const r = canvasEl.requestPointerLock(); if (r && r.catch) r.catch(fail); } catch (e) { fail(); } };
+  try { const r = canvasEl.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch(e => e && e.name === 'NotSupportedError' ? plain() : fail()); } catch (e) { plain(); } }
+{ const relock = (e) => { if (e.code === 'Escape' || !wantLock() || locked) return; lockN = 0; if (performance.now() - lockT > 250) { lockT = performance.now(); lockPointer(); } };
+  for (const n of ['mousedown', 'mouseup', 'keydown']) document.addEventListener(n, relock, true); }
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === canvasEl; MV.x = MV.y = 0; mvT = performance.now(); if (locked) { dragLook = false; lockN = 0; if (!wantLock()) document.exitPointerLock(); } else if (was && wantLock()) setPause(true); });
+canvasEl.addEventListener('mousedown', (e) => { audioInit(); if (AC && AC.state === 'suspended') AC.resume(); if (wantLock()) { if (e.button === 0) mouseDown = true; if (e.button === 2) G.aim = true; if (e.button === 1) { pending.hook = true; e.preventDefault(); } } });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) G.aim = false; });
 const SENS = () => .0011 * (+localStorage.getItem('cs_sens') || 1);
 const MV = { x: 0, y: 0 };
-addEventListener('mousemove', (e) => { if (G.state !== 'play' || G.shop) return; if (!(locked || dragLook)) return; if (!locked && !(e.buttons & 2)) return;
-  let dx = e.movementX, dy = e.movementY; if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;   // Chrome/Windows sıçrama hatası
+let mvP = 0, mvT = 0;
+addEventListener('mousemove', (e) => { if (!wantLock() || !(locked || dragLook)) return; const dx = e.movementX, dy = e.movementY, m = Math.max(Math.abs(dx), Math.abs(dy)), n = performance.now(), p = mvP; mvP = m;
+  if (n - mvT < 40 && m > 60 || m > 350 && m > p * 8) return;   // kilit anındaki ve tek karelik sahte sıçramalar; gerçek hızlı çevirme kademeli büyüdüğü için geçer
   MV.x += dx; MV.y += dy; });
 canvasEl.addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('wheel', (e) => { if (G.state === 'play' && !G.shop) pending.weapon = ((S.weapon + (e.deltaY > 0 ? 1 : -1)) % 8 + 8) % 8; });
+let whT = 0; addEventListener('wheel', (e) => { if (!wantLock() || !e.deltaY || performance.now() - whT < 90) return; whT = performance.now(); pending.weapon = ((S.weapon + (e.deltaY > 0 ? 1 : -1)) % 8 + 8) % 8; });
 addEventListener('keydown', (e) => {
   if (e.repeat) return; const k = e.code; keys[k] = true;
   audioInit(); if (AC && AC.state === 'suspended') AC.resume();
   if (G.state === 'title' && (k === 'Enter' || k === 'Space')) { startGame(); return; }
   if (G.state === 'over' && (k === 'KeyR' || k === 'Enter')) { startGame(); return; }
-  if (k === 'Escape') { if (G.shop) closeShop(); else if (G.state === 'play') setPause(true); else if (G.state === 'pause') setPause(false); return; }
+  if (k === 'Escape') { if (cardsEl.style.display === 'flex') return; if (cmdOpen) closeCmd(); else if (G.shop) closeShop(); else if (G.state === 'play') setPause(true); else if (G.state === 'pause') setPause(false); return; }
   if (k === 'F2') { setQuality((quality + 1) % 4); e.preventDefault(); return; }
   if (k === 'KeyF' && (G.state !== 'play' || G.shop)) { toggleFS(); return; }
   if (k === 'KeyM') { muted = !muted; applyVol(); return; }
@@ -4299,8 +4305,8 @@ function frame(now) {
   G.t += dt; fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
   // dinamik çözünürlük: hedef ~60 FPS
   G.ema = G.ema ? G.ema * .97 + dt * .03 : dt; G.rsT = (G.rsT || 0) + dt;
-  if (!window.__norse && G.rsT > 1.2 && G.state !== 'loading') { G.rsT = 0; const rs = G.rs || 1;
-    if (G.ema > 1 / 52 && rs > .5) { G.rs = Math.max(.5, rs - .1); resize(); } else if (G.ema < 1 / 63 && rs < 1) { G.rs = Math.min(1, rs + .05); resize(); } }
+  if (!window.__norse && G.rsT > 1.2 && G.state !== 'loading') { G.rsT = 0; const rs = G.rs || 1; G.rsU = (G.rsU || 0) + 1.2; G.rsW ||= 6;
+    if (G.ema > 1 / 50 && rs > .5) { if (G.rsUp && G.rsU < 6) G.rsW = Math.min(90, G.rsW * 2); G.rs = Math.max(.5, rs - .1); G.rsU = 0; G.rsUp = false; resize(); } else if (G.ema < 1 / 56 && rs < 1 && G.rsU > G.rsW) { G.rs = Math.min(1, rs + .1); G.rsU = 0; G.rsUp = true; resize(); } }
   if (!S) return; if (G.slow > 0) { G.slow -= dt; if (G.state === 'play' && G.mode !== 'guest') dt *= .32; }
   const title = G.state === 'title';
   const live = G.state === 'play', bg = !live && (G.mode === 'guest' ? G.state === 'pause' || G.state === 'over' : G.state === 'pause' && NET.role === 'host' && NET.cl.length);   // co-op'ta duraklatan yalnız kendini durdurur
@@ -4320,14 +4326,14 @@ function frame(now) {
     if (n > 0) { G.acc -= n * K.DT; if (G.acc > K.DT) G.acc = 0;
       const act = G.shop || !live ? 0 : 1; const mf = act * ((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)), ms = act * ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
       const out = pyStep(n, mf, ms, (act && mouseDown) ? 1 : 0, G.yaw, pending.weapon ?? -1, pending.ability || 0, pending.use ? 1 : 0, pending.night ? 1 : 0, pending.place || '', pending.buy || '', pending.order || '', pending.craft || '', pending.card ?? -1, pending.diplo || '', pending.merchant ?? -1, act ? advBits() : 0, G.headId || 0);
-      pending = {}; S = JSON.parse(out); if (NET.ext.length) S.ev.push(...NET.ext.splice(0)); netHostSend(now); if (S.ev.some(e => e[0] === 'dawn')) setTimeout(() => saveGame(true), 100); handleEvents(S.ev); if (S.over) { $('pause').style.display = 'none'; showOver(); } }
+      pending = {}; { const ox = S.px, oz = S.pz; S = JSON.parse(out); G.p0x = S.px - (S.px - ox) / n; G.p0z = S.pz - (S.pz - oz) / n; } if (NET.ext.length) S.ev.push(...NET.ext.splice(0)); netHostSend(now); if (S.ev.some(e => e[0] === 'dawn')) setTimeout(() => saveGame(true), 100); handleEvents(S.ev); if (S.over) { $('pause').style.display = 'none'; showOver(); } }
     if (live) G.tut -= dt;
   } else if (G.state === 'title') G.titleT += dt;
   { const k = SENS() * Math.min(1, camera.fov / 76) * (1 - .15 * (G.ads || 0)); G.dyaw = MV.x * k; G.dpit = MV.y * k; G.yaw += G.dyaw; G.pitch = clamp(G.pitch - G.dpit, -1.25, 1.25); MV.x = MV.y = 0; }
   toastT -= dt; if (toastT <= 0) { toastEl.textContent = ''; } else toastEl.style.opacity = Math.min(1, toastT);
   // animasyon durumu
   const moving = G.state === 'play' && !G.shop && (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD) && S.php > 0;
-  G.sprint = !!S.run; if (moving && !(S.jy > 0)) G.bob += dt * (S.run ? 13 : 9.5); G.jy = lerp(G.jy || 0, S.jy || 0, 1 - Math.exp(-34 * dt)); G.landT = Math.max(0, (G.landT || 0) - dt); G.melT = Math.max(0, (G.melT || 0) - dt); G.bobY = moving ? Math.sin(G.bob * 2) * .035 : G.bobY * .9;
+  G.sprint = !!S.run; if (moving && !(S.jy > 0)) G.bob += dt * (S.run ? 13 : 9.5); G.jy = lerp(G.jy || 0, S.jy || 0, 1 - Math.exp(-34 * dt)); G.landT = Math.max(0, (G.landT || 0) - dt); G.melT = Math.max(0, (G.melT || 0) - dt); G.bobA = lerp(G.bobA || 0, moving ? 1 : 0, 1 - Math.exp(-9 * dt)); G.bobY = Math.sin(G.bob * 2) * .03 * G.bobA;
   G.recoil = Math.max(0, G.recoil - dt * 9); G.fireFlash = Math.max(0, G.fireFlash - dt); G.mining = Math.max(0, G.mining - dt);
   G.swing = G.mining > 0 ? .9 * Math.sin(G.t * 16) : lerp(G.swing, 0, .2);
   G.fade = Math.max(0, G.fade - dt * 2.5); G.timeslow = Math.max(0, G.timeslow - dt);
@@ -4338,9 +4344,8 @@ function frame(now) {
   if (title) { const a = G.titleT * .12; eye = [Math.cos(a) * 25, 6.5 + Math.sin(a * 2) * 1.5, Math.sin(a) * 25]; look = [0, 4, 0]; G.eye = eye; }
   else {
     const sh = FX.shake > 0 ? FX.shake * FX.shake * .35 : 0;
-    G.px = G.px === undefined ? S.px : lerp(G.px, S.px, 1 - Math.exp(-40 * dt)); G.pz = G.pz === undefined ? S.pz : lerp(G.pz, S.pz, 1 - Math.exp(-40 * dt));
-    if (Math.hypot(G.px - S.px, G.pz - S.pz) > 5) { G.px = S.px; G.pz = S.pz; }
-    G.th = (G.th ?? 0) + ((S.loc === 'maden' ? CAVEH(G.px, G.pz) : TH(G.px, G.pz)) - (G.th ?? 0)) * .35; eye = [G.px + rnd(-sh, sh), 1.7 + G.th + G.bobY + G.jy - Math.sin(Math.PI * G.landT / .18) * .11 + rnd(-sh, sh), G.pz + rnd(-sh, sh)]; G.eye = eye;
+    if (G.mode === 'guest' || G.p0x === undefined || Math.hypot(G.p0x - S.px, G.p0z - S.pz) > 5) { G.px = S.px; G.pz = S.pz; } else { const f = clamp(G.acc / K.DT, 0, 1); G.px = lerp(G.p0x, S.px, f); G.pz = lerp(G.p0z, S.pz, f); }
+    G.th = (G.th ?? 0) + ((S.loc === 'maden' ? CAVEH(G.px, G.pz) : TH(G.px, G.pz)) - (G.th ?? 0)) * (1 - Math.exp(-26 * dt)); eye = [G.px + rnd(-sh, sh), 1.7 + G.th + G.bobY + G.jy - Math.sin(Math.PI * G.landT / .18) * .11 + rnd(-sh, sh), G.pz + rnd(-sh, sh)]; G.eye = eye;
     const cp = Math.cos(G.pitch); look = [eye[0] + Math.cos(G.yaw) * cp, eye[1] + Math.sin(G.pitch), eye[2] + Math.sin(G.yaw) * cp];
   }
   if (window.__cam) { const c = window.__cam, cp = Math.cos(c[4]); eye = [c[0], c[1], c[2]]; look = [c[0] + Math.cos(c[3]) * cp, c[1] + Math.sin(c[4]), c[2] + Math.sin(c[3]) * cp]; weaponRoot.visible = false; }   // geliştirme kamerası
