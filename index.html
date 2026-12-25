@@ -145,6 +145,7 @@ PETS = {"kurt": "Kurt: +%12 hasar, yakındakileri ısırır", "tilki": "Tilki: +
         "kartal": "Kartal: düşmanlara havadan ateş eder", "kaplumbaga": "Kaplumbağa: çekirdeği ve seni yavaş yavaş iyileştirir",
         "ejderha": "Ejderha yavrusu: yakındaki düşmanlara ateş püskürtür"}
 DIFFS = {"kolay": (0.8, 1.25), "normal": (1.0, 1.0), "zor": (1.3, 0.9), "kabus": (1.7, 0.8)}   # (düşman can çarpanı, ödül çarpanı)
+THREAT_MAX, UP_T, HP_T, DPS_T = 8.0, 0.25, 0.45, 0.3   # uyarlanan zorluk: üst sınır, gece başına artış, can ve hasar payı
 CARDS = {"para": "+%d para", "can": "Çekirdek +%15 can (kalıcı)", "hasar": "Kalıcı +%8 hasar", "hiz": "Kalıcı +%6 hız",
          "cevher": "+10 demir +4 kristal +1 hücre", "tamir": "Çekirdek ve oyuncu tam iyileşir", "kalkan": "Çekirdeğe 300 kalkan"}
 ORDERS = ["savun", "takip", "saldir", "kaz"]
@@ -434,6 +435,7 @@ class Enemy:
 class Sim:
     mine_depth = 1    # eski kayıtlar için varsayılan
     # canlı oyun katmanı (adv): botlar ve PPO için kapalı. Sınıf varsayılanları eski kayıtları da açar
+    threat = 0.0; cbuf = 0.1; nlo = 1.0; ndown = 0      # uyarlanan gece zorluğu, gecenin en düşük çekirdek oranı ve düşme sayısı
     adv = False; mag = None; rl = 0.0; rlm = 1.0; jy = 0.0; vy = 0.0; stam = 100.0; aiming = False; running = False; hook_cd = 0.0; hk = None; melee_cd = 0.0
     orbs = (); warns = (); sup = None; sup_t = 35.0; streak = 0; mast = None; sdrone_t = 0.0; sdrone_cd = 0.0; olaser = None; worm_t = 30.0; own = False; head = 0; xt2 = 0.0
     guests = (); gone = None; pid = 0; pst = None; rev = 0.0; acting = False; sd_pid = 0; phit_t = -9.0
@@ -810,6 +812,7 @@ class Sim:
         self.shield_idle = 0.0
         if self.shield > 0:
             ab = min(self.shield, d); self.shield -= ab; d -= ab
+        if self.adv: d = min(d, self.cbuf * self.core_max); self.cbuf -= d / self.core_max   # canlı oyunda çekirdek bir anda bitmesin
         self.core_hp -= d
         if self.lv["son_savunma"] and not self.last_stand_used and self.core_hp < self.core_max * 0.2 and self.core_hp > 0:
             self.last_stand_used = True
@@ -881,7 +884,7 @@ class Sim:
     def wave_composition(self, n):
         """(tür -> adet) önizleme; start_wave aynı sırayı kullanır."""
         rng = random.Random(n * 7919)
-        budget = (10 + 5.2 * n ** 1.3) * {"kalabalik": 1.3, "kanay": 1.7}.get(mod_for(n), 1.0) * (1 + 0.30 * len(self.guests))
+        budget = (10 + 5.2 * n ** 1.3) * ({"kalabalik": 1.3, "kanay": 1.45 if self.adv else 1.7}.get(mod_for(n), 1.0) + (min(0.6, 0.25 * self.threat) if self.adv else 0)) * (1 + 0.30 * len(self.guests))
         pool = [k for k in ENEMY_IDS if k != "boss" and ENEMIES[k][6] <= n]
         q = []
         while budget > 0:
@@ -904,6 +907,12 @@ class Sim:
     def first_day(self):   # canlı oyun: ilk yükseltmeye yetecek demir, öğrenmeye yetecek süre
         self.day_t = 110.0; self.res["demir"] += 2
 
+    def adapt(self):   # canlı oyun: rahat geçen gece sonrakini zorlaştırır, zor geçen kolaylaştırır
+        down = self.stats["olum"] - self.ndown; t = self.threat
+        if self.nlo > 0.85 and not down: t += (UP_T if self.wave < 8 else 1.6 * UP_T) * (0.6 if self.diff == "kolay" else 1)
+        elif self.nlo < 0.5 or down > 1: t -= 0.4
+        self.threat = max(0.0, min(THREAT_MAX, t))
+
     def start_wave(self):
         self.wave += 1
         q = self.wave_composition(self.wave)
@@ -914,7 +923,7 @@ class Sim:
         q = [k for k in q if keep(k)]
         for f in self.betray: q += [rr.choice([k for k, v in FACTION.items() if v == f and k not in ("ucan",)])] * 8; self.events.append(("betrayal", f))
         self.betray = []; self.merchant = None
-        self.queue = q
+        self.queue = q; self.nlo = 1.0; self.ndown = self.stats["olum"]
         if self.lv["gemi_kalkan"]: self.shield += 200 * self.lv["gemi_kalkan"]
         self.spawn_cd = 0.0
         self.last_stand_used = False
@@ -937,6 +946,8 @@ class Sim:
         if self.mod == "sis": sp *= 1.15
         if self.mod == "kanay": hpm *= 1.15
         if self.mod == "kitlik": hpm *= 1.25
+        if self.adv and kind != "solucan":   # çekirdek zordaysa yeni gelenler daha zayıf
+            t = self.threat * min(1.0, max(0.0, self.core_hp / self.core_max - 0.2) / 0.5); hpm *= 1 + HP_T * t; dps *= 1 + DPS_T * t; sp *= 1 + min(0.25, 0.08 * t)
         e = Enemy(kind, x, z, hp * hpm, hp * hpm, sp * (1 + 0.01 * n), dps * (1 + 0.05 * (n - 1)), rng, r, rew, arm)
         if kind == "kalkanci": e.shield = 80 * hpm
         e.age = self.rng.uniform(0, 4)
@@ -1836,14 +1847,18 @@ class Sim:
                 self.start_wave()
                 if self.guests: self.pst0 = {self.pid: dict(self.pst), **{g["pid"]: dict(g["pst"]) for g in self.guests}}
             return
+        if self.adv: self.cbuf = min(0.1, self.cbuf + (0.035 + 0.02 * self.threat) * dt)
+        self.nlo = min(self.nlo, self.core_hp / self.core_max)
         if self.queue:
             self.spawn_cd -= dt
             if self.spawn_cd <= 0:
                 k = self.queue.pop()
                 self.spawn(k)
                 self.spawn_cd = max(0.2, 1.1 - 0.03 * self.wave) * (0.3 if k in ("bocek", "orumcek") else 1)
+                if self.adv: self.spawn_cd *= (1 + 3 * max(0.0, 0.75 - self.core_hp / self.core_max)) / (1 + 0.3 * self.threat)   # çekirdek zordayken akın yavaşlar
         elif not [e for e in self.enemies if e.guard < 0]:
             self.phase = "gun"; self.day_t = DAY_T
+            if self.adv: self.adapt()
             b = 30 * self.wave * (1 + 0.25 * self.lv["dalga_bonus"])
             self.money += b; self.total_money += b
             self.money *= 1 + 0.03 * self.lv["faiz"]
@@ -2364,7 +2379,7 @@ def snap():
          "nodes": [list(n) for n in g.nodes], "miners": [[m[0], m[1], (m[2][0] if m[2] else None), (m[2][1] if m[2] else None)] for m in g.miners],
          "miners_n": len(g.miners), "lv": g.lv, "over": g.over, "kills": g.kills, "stats": g.stats, "mined": g.mined,
          "total_money": g.total_money, "tp": [list(p) for p in g.turret_positions()], "respawn": g.respawn,
-         "timeslow": g.timeslow, "mod": g.mod, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "gas": [list(x) for x in getattr(g, "gas", [])], "mobs": [[m[0], m[1], m[2], 1 if len(m) > 3 else 0] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "mcombo": g.mine_combo, "world": g.world, "depth": g.mine_depth, "wname": S.WORLDS[g.world % len(S.WORLDS)],
+         "timeslow": g.timeslow, "mod": g.mod, "thr": g.threat, "order": g.order, "buff": g.buff_t, "dome": g.dome_t, "riding": g.riding, "veh": g.vehicle, "diff": g.diff, "gas": [list(x) for x in getattr(g, "gas", [])], "mobs": [[m[0], m[1], m[2], 1 if len(m) > 3 else 0] for m in g.cave_mobs], "falls": [[f[0], f[1], f[2]] for f in g.falls], "mcombo": g.mine_combo, "world": g.world, "depth": g.mine_depth, "wname": S.WORLDS[g.world % len(S.WORLDS)],
          "out": [[o["x"], o["z"], o["lvl"], 1 if o["alive"] else 0, o["fac"]] for o in g.outposts], "chests": [list(c) for c in g.chests], "wild": [list(p) for p in g.wild_pets], "pets": g.pets,
          "bw": [[w[0], w[1], w[2], w[3], 1 if w[4] else 0] for w in g.bwalls], "quests": g.quests, "ach": sorted(g.ach), "combo": getattr(g, "combo", 0), "bestc": getattr(g, "best_combo", 0), "ammo": getattr(g, "ammo", 0), "kills": g.kills, "wx": getattr(g, "wx", ""), "cards": g.cards, "fs": g.fs, "merchant": g.merchant,
          "mag": int(g.mag[g.weapon]) if g.mag else S.MAG[g.weapon], "magc": g.mag_cap(g.weapon), "rl": g.rl, "rlm": g.rlm, "jy": g.jy, "stam": max(0.0, g.stam), "run": g.running, "hcd": g.hook_cd, "hk": g.hk, "mcd": g.melee_cd,
@@ -3732,15 +3747,16 @@ function netMark() {   // bakılan yere işaret koy
 async function netJoin(code, again) {
   code = (code || '').trim().toUpperCase(); if (code.length < 4) { toast('Oda kodunu yaz', 3); return; }
   try { await loadPeerJS(); } catch (e) { toast(e.message, 5); return; }
-  NET.role = 'guest'; NET.code = code; NET.done = false; NET.key = sessionStorage.cs_key || (sessionStorage.cs_key = randCode() + randCode()); if (NET.peer) try { NET.peer.destroy(); } catch (e) { }
+  NET.role = 'guest'; NET.code = code; NET.done = false; NET.joins = again ? NET.joins + 1 : 1; NET.key = sessionStorage.cs_key || (sessionStorage.cs_key = randCode() + randCode()); if (NET.peer) try { NET.peer.destroy(); } catch (e) { }
   const peer = NET.peer = new Peer(window.PEER_CFG || {}); voStop(); voBind(peer); if (!again) toast('Bağlanılıyor...', 5);
-  setTimeout(() => { if (NET.peer === peer && NET.role === 'guest' && !NET.done && !(NET.conn && NET.conn.open)) netRetry(); }, again ? 5000 : 9000);   // ne açılan ne hata veren bağlantı beklemede kalmasın
+  const late = () => { if (NET.peer === peer && NET.role === 'guest' && !NET.done && !(NET.conn && NET.conn.open)) netRetry(); };   // ne açılan ne hata veren bağlantı beklemede kalmasın
+  setTimeout(() => peer.open ? setTimeout(late, 11000) : late(), again ? 5000 : 9000);   // sunucuya ulaştıysak oda sahibi yavaş olabilir: yarım kalan bağlantıyı yıkma
   peer.on('error', e => { if (NET.peer !== peer) return; if (again || NET.tries) { netRetry(); return; } toast(e.type === 'peer-unavailable' ? 'Oda bulunamadı: kod yanlış ya da oda kapalı' : 'Bağlantı hatası: ' + e.type, 6); });
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
   peer.on('open', () => { if (NET.peer !== peer || NET.conn && NET.conn.open) return;
     const c = peer.connect('csdef-' + code, { reliable: true, serialization: 'json' }); NET.conn = c; let parts = [];
     c.on('open', () => { audioInit(); $('title').style.display = 'none'; G.mode = 'guest'; NET.first = true; NET.full = {}; NET.en.clear(); c.send({ t: 'hi', name: myName(), key: NET.key, col: COLI }); toast('Bağlandı!', 3); });
-    c.on('error', e => toast('Bağlantı hatası: ' + (e.type || e), 4)); NET.ping = 0; NET.lastRx = performance.now(); clearInterval(NET.pi); NET.pi = setInterval(() => { try { c.send({ t: 'ping', n: performance.now() }); } catch (e) { } }, 2000);
+    c.on('error', e => toast('Bağlantı hatası: ' + (e.type || e), 4)); NET.ping = 0; NET.lastRx = performance.now(); clearInterval(NET.pi); NET.pi = setInterval(() => { if (c.open) try { c.send({ t: 'ping', n: performance.now() }); } catch (e) { } }, 2000);
     c.on('data', d => { if (!d) return; if (d.t === 'pong') { NET.ping = Math.round(performance.now() - d.n); return; } if (d.t === 'vo') { VO.list = d.l || []; voCall(); return; } if (d.t === 'full') { NET.done = true; toast('Oda dolu (en çok 4 kişi)', 6); return; }
       if (d.t === 'p') { parts.push(d.s); if (!d.e) return; d = { t: 'd', s: parts.join('') }; parts = []; } if (d.t !== 'd') return;
       const n = performance.now(), raw = unpack(JSON.parse(d.s)); NET.gap = NET.gap ? NET.gap * .9 + Math.min(400, n - NET.lastRx) * .1 : 66; NET.lastRx = n; NET.tries = 0; NET.bytes = (NET.bytes || 0) * .95 + d.s.length * .05; if (NET.snap) raw.ev = NET.snap.ev.concat(raw.ev); NET.snap = raw;
@@ -4214,7 +4230,7 @@ function handleEvents(evs) {
     else if (k === 'loot') { const [, name, n, x, z] = ev; number(x, 2.4, z, `+${n} ${(K.res_names[name] || ({plazma:'plazma',void:'void'})[name])}`, RES_COL[name], 24); spark(x, 1, z, 8, RES_COL[name], 5, .12, .7); sfx('pick'); }
     else if (k === 'ore') { const [, name, x, z, n] = ev; number(x, 2.2, z, name === 'altin' ? `+${n} para` : `+${n} ${K.res_names[name]}`, RES_COL[name], 26); spark(x, 1, z, 18, RES_COL[name], 6, .13, .7); puff(x, .5, z, 4, [.35, .3, .25], .8, 1.2, 1); sfx('pick'); }
     else if (k === 'mine') { const [, x, z] = ev; if (Math.random() < .6) spark(x, 1, z, 2, [1, .8, .4], 4, .07, .25); G.mining = .1; if (Math.random() < .35) sfx('mine'); }
-    else if (k === 'wave') { G.banner = [`GECE ${ev[1]}`, 'Dalga başlıyor', 4, [1, .35, .25]]; if (ev[1] % 10 === 0) { G.banner = [`GECE ${ev[1]} — DEV GELİYOR!`, 'Boss dalgası', 5, [1, .15, .1]]; FX.shake = .5; } sfx('wave'); }
+    else if (k === 'wave') { G.banner = [`GECE ${ev[1]}`, S.thr >= .7 ? `Rahat geçirdiğin geceler düşmanı güçlendirdi  ·  tehdit ${Math.round(S.thr * 2)}` : 'Dalga başlıyor', 4, [1, .35, .25]]; if (ev[1] % 10 === 0) { G.banner = [`GECE ${ev[1]} — DEV GELİYOR!`, 'Boss dalgası', 5, [1, .15, .1]]; FX.shake = .5; } sfx('wave'); }
     else if (k === 'mod') { G.banner2 = [K.mods[ev[1]] || '', 5]; if (G.banner) G.banner[1] = K.mods[ev[1]] || G.banner[1]; }
     else if (k === 'dawn') { G.banner = ['GÜN DOĞUYOR', `Madene in, yükseltme al — gece ${ev[1]} geçildi`, 4, [1, .85, .4]];
       const N = ['Gizli kayıt 1: Çekirdek bu gezegene bilerek çarptırıldı.', 'Gizli kayıt 2: Eski kolonistler madene gizli oda açmış.', 'Gizli kayıt 3: Gemi motoru yalnızca çekirdek canlıyken çalışır.', 'Gizli kayıt 4: Düşmanlar çekirdeğin sesine çekiliyor.', 'Gizli kayıt 5: Void cevheri zamanı büküyor.', 'Gizli kayıt 6: Son kayıt silinmiş… ışık hızına bak.']; setTimeout(() => toast(N[(ev[1] - 1) % N.length], 5), 3500); }
@@ -4518,7 +4534,7 @@ function hudCore() {   // üst orta: çekirdek + gün/gece durumu
   plate(x - 14, 12, bw + 28, 46); if (G.coreHit > 0) { rr(x - 14, 12, bw + 28, 46, 11); hx.strokeStyle = `rgba(255,80,60,${G.coreHit})`; hx.lineWidth = 2; hx.stroke(); }
   icon('core', x, 20, 30, danger ? '#fff' : c); T('Çekirdek', x + 40, 18, 14, HC.mut, t0); T(N(S.chp), x + bw, 16, 17, HC.tx, { bold: true, align: 'right', shadow: false }); slim(x + 40, 40, bw - 40, 7, hp, c, 'core');
   if (S.shield > 0) { const mx = 100 * S.lv.kalkan + 40 * S.lv.kalkan_dron; slim(x + 40, 49, bw - 40, 3, S.shield / Math.max(1, mx), '#c8f4ff'); }
-  const night = S.phase === 'gece', s = night ? `Gece ${S.wave}  ·  ${S.att[0] + S.queue} düşman` + (S.mod ? '  ·  ' + K.mods[S.mod].split(' (')[0] : '') : S.loc === 'maden' ? `Maden kat ${S.depth}/3  ·  geceye ${Math.ceil(S.day_t)} sn` : `Gece ${S.wave + 1} başlayana ${Math.ceil(S.day_t)} sn`, soon = !night && S.day_t < 10;
+  const night = S.phase === 'gece', s = night ? `Gece ${S.wave}  ·  ${S.att[0] + S.queue} düşman` + (S.mod ? '  ·  ' + K.mods[S.mod].split(' (')[0] : '') + (S.thr >= .7 ? `  ·  tehdit ${Math.round(S.thr * 2)}` : '') : S.loc === 'maden' ? `Maden kat ${S.depth}/3  ·  geceye ${Math.ceil(S.day_t)} sn` : `Gece ${S.wave + 1} başlayana ${Math.ceil(S.day_t)} sn`, soon = !night && S.day_t < 10;
   hx.font = `600 14px ${FONT}`; const w = hx.measureText(s).width + 44; plate(cx - w / 2, 64, w, 26, 13); icon(night ? 'moon' : 'sun', cx - w / 2 + 10, 69, 16, night ? '#ff9a86' : '#ffd66b'); T(s, cx - w / 2 + 33, 69, 14, night ? '#ffc2b4' : soon ? HC.warn : '#ffeab8', t0); }
 function hudRes() {   // sol üst: para ve madenler tek satır
   const L = [['coin', S.money, '#ffd66b'], ['demir', S.res.demir, '#f0a67c'], ['kristal', S.res.kristal, '#6fe2ff'], ['hucre', S.res.hucre, '#d58cff'], ['parca', S.parts || 0, '#ffc27a']]; let x = 14 + 12; hx.font = `700 16px ${FONT}`; const ws = L.map(l => hx.measureText(N(l[1])).width + 40); plate(14, 12, ws.reduce((a, b) => a + b, 0) + 10, 36); L.forEach(([k, v, c], i) => { G.resP ||= {}; if (v > (G.resP[k] ?? v)) G['rp' + k] = 1; G.resP[k] = v; const p = G['rp' + k] = Math.max(0, (G['rp' + k] || 0) - 1.8 * HD); icon(k, x - p * 1.5, 21 - p * 1.5, 18 + p * 3, c); T(N(v), x + 25, 21, 16, p > 0 ? '#fff' : HC.tx, { bold: true, shadow: false }); x += ws[i]; }); }
