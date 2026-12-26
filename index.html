@@ -2567,8 +2567,8 @@ const TEXREADY = (async () => { const n = TEXSRC.length, S0 = 1024, A = new Uint
   const cv = document.createElement('canvas'); cv.width = cv.height = S0; const x = cv.getContext('2d', { willReadFrequently: true });
   const put = async (src, arr, i) => { const im = new Image(); im.src = src; await im.decode(); x.drawImage(im, 0, 0, S0, S0); arr.set(x.getImageData(0, 0, S0, S0).data, i * S0 * S0 * 4); };
   for (let i = 0; i < n; i++) { await put(TEXSRC[i].a, A, i); await put(TEXSRC[i].n, B, i); TEXSRC[i].a = TEXSRC[i].n = null; }
-  const mk = (arr, cs) => { const t = new THREE.DataArrayTexture(arr, S0, S0, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = cs; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; t.onUpdate = () => { t.source.data = { width: S0, height: S0, depth: n, data: null }; }; return t; };
-  PU.uTA.value = mk(A, THREE.SRGBColorSpace); PU.uTN.value = mk(B, THREE.NoColorSpace); })();
+  const mk = (arr, cs, an) => { const t = new THREE.DataArrayTexture(arr, S0, S0, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = cs; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = an; t.needsUpdate = true; t.onUpdate = () => { t.source.data = { width: S0, height: S0, depth: n, data: null }; }; return t; };
+  PU.uTA.value = mk(A, THREE.SRGBColorSpace, 8); PU.uTN.value = mk(B, THREE.NoColorSpace, 4); })();
 // ---- GLSL ortak
 const lumOf = (m) => m[0] * .2126 + m[1] * .7152 + m[2] * .0722;
 const TRI_GLSL = `
@@ -3012,6 +3012,8 @@ renderer.setPixelRatio(1); renderer.info.autoReset = false;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.NoToneMapping;                                                   // ton eşleme son geçişte
 // sis: mesafe + yere çöken katman + güneşe doğru parıltı
+// ışığı ulaşmayan nokta/spot ışıklar piksel başına hesaplanmaz (görüntü aynı, iş az)
+{ const k = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', c = THREE.ShaderChunk.lights_fragment_begin, i = c.indexOf('( NUM_DIR_LIGHTS > 0 ) && defined'); if (c.split(k).length !== 4 || i < 0) console.warn('ışık yaması uymadı'); else THREE.ShaderChunk.lights_fragment_begin = c.slice(0, i).split(k).join('if ( directLight.visible ) { ' + k + ' }') + c.slice(i); }
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogP;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogP = mvPosition.xyz;\n#endif';
 THREE.ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\n uniform vec3 fogColor; varying vec3 vFogP; uniform float fogDensity;\n#endif';
@@ -3191,11 +3193,22 @@ void main(){ vec2 c=vUv-.5; float r2=dot(c,c); vec2 ca=c*r2*.006; vec3 col=vec3(
  col=aces(col); float L=dot(col,vec3(.2126,.7152,.0722)); col=mix(vec3(L),col,1.15); { float gx=max(0.,col.g-max(col.r,col.b))*(1.-smoothstep(.0,.5,col.b/(col.g+.01)-.3)); col.r+=gx*.20; col.g-=gx*.07; } col=mix(col,col*col*(3.-2.*col),.38); col=pow(max(col,vec3(0.)),mix(vec3(1.02,1.0,.965),vec3(.985,1.,1.03),smoothstep(0.,.6,L)));
  col=srgb(col); col+=vec3(.7,.04,.02)*hurt*smoothstep(.12,.7,length(c)); col+=flash; float g=fract(sin(dot(vUv*vec2(1283.,731.)+time,vec2(12.9898,78.233)))*43758.5453); col+=(g-.5)*.014; gl_FragColor=vec4(col,1.); }`,
   { tEx: uv_(null), ae: uv_(0), tA: uv_(null), tAO: uv_(null), tB: uv_(null), tR: uv_(null), tD: uv_(null), px: uv_(new THREE.Vector2()), hurt: uv_(0), flash: uv_(0), time: uv_(0), expo: uv_(1), bl: uv_(.05), ry: uv_(0), ao: uv_(1), cave: uv_(0), uw: uv_(0), sharp: uv_(.25), tint: uv_(new THREE.Vector3(1, 1, 1)), nf: uv_(new THREE.Vector2(.06, 1600)) });
+// düşük iç çözünürlükten kenarları koruyarak büyütme (FSR 1 EASU): çizgiler piksel piksel ya da bulanık olmaz
+POST.upS = smat(`varying vec2 vUv; uniform sampler2D tA; uniform vec2 sz; float lm(vec3 c){ return c.g+.5*(c.r+c.b); }
+void st(inout vec2 d,inout float l,float w,float A,float B,float C,float D,float E){ float x=D-B, y=E-A, lx=clamp(abs(x)/max(max(abs(D-C),abs(C-B)),1e-5),0.,1.), ly=clamp(abs(y)/max(max(abs(E-C),abs(C-A)),1e-5),0.,1.); d+=vec2(x,y)*w; l+=(lx*lx+ly*ly)*w; }
+vec2 D_,L_; float lob,clp,aW; vec3 aC; void tp(vec2 o,vec3 c){ vec2 v=vec2(dot(o,D_),dot(o,vec2(-D_.y,D_.x)))*L_; float d=min(dot(v,v),clp), b=.4*d-1., a=lob*d-1.; b*=b; a*=a; b=1.5625*b-.5625; aC+=c*a*b; aW+=a*b; }
+void main(){ vec2 p=vUv*sz-.5, f0=floor(p); p-=f0; ivec2 q=ivec2(f0), mx=ivec2(sz)-1;
+#define F(X,Y) texelFetch(tA,clamp(q+ivec2(X,Y),ivec2(0),mx),0).rgb
+ vec3 b=F(0,-1),c=F(1,-1),e=F(-1,0),f=F(0,0),g=F(1,0),h=F(2,0),i=F(-1,1),j=F(0,1),k=F(1,1),l=F(2,1),n=F(0,2),o=F(1,2); float bL=lm(b),cL=lm(c),eL=lm(e),fL=lm(f),gL=lm(g),hL=lm(h),iL=lm(i),jL=lm(j),kL=lm(k),lL=lm(l),nL=lm(n),oL=lm(o);
+ vec2 d=vec2(0.); float ln=0.; st(d,ln,(1.-p.x)*(1.-p.y),bL,eL,fL,gL,jL); st(d,ln,p.x*(1.-p.y),cL,fL,gL,hL,kL); st(d,ln,(1.-p.x)*p.y,fL,iL,jL,kL,nL); st(d,ln,p.x*p.y,gL,jL,kL,lL,oL);
+ float r=dot(d,d); D_=r<1./32768.?vec2(1.,0.):d*inversesqrt(r); ln*=.5; ln*=ln; float s=dot(D_,D_)/max(abs(D_.x),abs(D_.y)); L_=vec2(1.+(s-1.)*ln,1.-.5*ln); lob=.5-.29*ln; clp=1./lob; aC=vec3(0.); aW=0.;
+ tp(vec2(0,-1)-p,b); tp(vec2(1,-1)-p,c); tp(vec2(-1,1)-p,i); tp(vec2(0,1)-p,j); tp(-p,f); tp(vec2(-1,0)-p,e); tp(vec2(1,1)-p,k); tp(vec2(2,1)-p,l); tp(vec2(2,0)-p,h); tp(vec2(1,0)-p,g); tp(vec2(1,2)-p,o); tp(vec2(0,2)-p,n);
+ gl_FragColor=vec4(clamp(aC/aW,min(min(f,g),min(j,k)),max(max(f,g),max(j,k))),1.); }`, { tA: uv_(null), sz: uv_(new THREE.Vector2(1, 1)) });
 const finalPass = { uniforms: POST.fnM.uniforms };
-function postResize(w, h) { w = Math.max(16, w | 0); h = Math.max(16, h | 0); if (POST.w === w && POST.h === h && POST.sq === quality) return; for (const k of ['scene', 'ao1', 'ao2', 'rays']) if (POST[k]) { if (POST[k].depthTexture) POST[k].depthTexture.dispose(); POST[k].dispose(); } (POST.mips || []).forEach(m => m.dispose());
+function postResize(w, h) { w = Math.max(16, w | 0); h = Math.max(16, h | 0); if (POST.w === w && POST.h === h && POST.sq === quality) return; for (const k of ['scene', 'ao1', 'ao2', 'rays', 'ldr']) if (POST[k]) { if (POST[k].depthTexture) POST[k].depthTexture.dispose(); POST[k].dispose(); } (POST.mips || []).forEach(m => m.dispose());
   POST.w = w; POST.h = h; POST.sq = quality; const HF = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
   const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter; POST.scene = new THREE.WebGLRenderTarget(w, h, Object.assign({}, HF, { depthBuffer: true, samples: window.__noaa ? 0 : quality >= 3 ? 4 : quality === 2 ? 4 : quality === 1 ? 2 : 0, depthTexture: dt }));
-  const hw = w >> 1, hh = h >> 1; POST.ao1 = new THREE.WebGLRenderTarget(hw, hh, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: false }); POST.ao2 = POST.ao1.clone(); POST.rays = new THREE.WebGLRenderTarget(w >> 2, h >> 2, HF);
+  const hw = w >> 1, hh = h >> 1; POST.ao1 = new THREE.WebGLRenderTarget(hw, hh, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: false }); POST.ao2 = POST.ao1.clone(); POST.rays = new THREE.WebGLRenderTarget(w >> 2, h >> 2, HF); POST.ldr = (G.rs || 1) < .995 ? new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }) : null;
   if (!POST.e1) { const o = Object.assign({}, HF, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); POST.e1 = new THREE.WebGLRenderTarget(1, 1, o); POST.e2 = new THREE.WebGLRenderTarget(1, 1, o); POST.exn = 0; }
   POST.mips = []; let a = w, b = h; for (let i = 0; i < 6; i++) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); POST.mips.push(new THREE.WebGLRenderTarget(a, b, HF)); } }
 const _sp = new THREE.Vector3();
@@ -3207,7 +3220,7 @@ function renderFrame(env) { if (window.__skip && !window.__shot) return; const q
   let ry = 0; if (q >= 2 && POST.on.rays && env && !env.cave && env.day > .1) { _sp.set(...env.sunV).multiplyScalar(500).add(camera.position).project(camera); if (_sp.z < 1 && Math.abs(_sp.x) < 1.8 && Math.abs(_sp.y) < 1.8) { ry = .34 * env.day * (1 - smooth(1, 1.8, Math.max(Math.abs(_sp.x), Math.abs(_sp.y)))); const u = POST.ryM.uniforms; u.tA.value = A; u.tD.value = D; u.sp.value.set(_sp.x * .5 + .5, _sp.y * .5 + .5); draw(POST.ryM, POST.rays); } }
   F.tA.value = A; F.tD.value = D; F.tAO.value = POST.ao1.texture; F.tB.value = POST.mips[0].texture; F.tR.value = POST.rays.texture; F.ao.value = ao ? .95 : 0; F.bl.value = bl ? (env && env.cave ? .055 : lerp(.06, .035, env ? env.day : 1)) : 0; F.ry.value = ry; F.px.value.set(1 / POST.w, 1 / POST.h); F.tEx.value = bl ? POST.e1.texture : null; F.ae.value = bl ? 1 : 0; F.sharp.value = .22 + .5 * (1 - (G.rs || 1));
   const tgt = env ? (env.cave ? 2.3 : lerp(2.6, .82, smooth(0, .5, env.day))) : 1; POST.ex = POST.ex === undefined ? tgt : lerp(POST.ex, tgt, .05); F.expo.value = POST.ex;
-  draw(POST.fnM, null); renderer.autoClear = pa; if (window.__shot && --window.__shot === 0) { const c = document.createElement('canvas'), e = renderer.domElement; c.width = e.width; c.height = e.height; const x = c.getContext('2d'); x.drawImage(e, 0, 0); if (!window.__nohud) x.drawImage(hud, 0, 0, c.width, c.height); window.__img = c.toDataURL('image/jpeg', .9); } }
+  if (POST.ldr) { draw(POST.fnM, POST.ldr); const u = POST.upS.uniforms; u.tA.value = POST.ldr.texture; u.sz.value.set(POST.w, POST.h); draw(POST.upS, null); } else draw(POST.fnM, null); renderer.autoClear = pa; if (window.__shot && --window.__shot === 0) { const c = document.createElement('canvas'), e = renderer.domElement; c.width = e.width; c.height = e.height; const x = c.getContext('2d'); x.drawImage(e, 0, 0); if (!window.__nohud) x.drawImage(hud, 0, 0, c.width, c.height); window.__img = c.toDataURL('image/jpeg', .9); } }
 
 // ===================== YAPRAKLAR: 3B modellenmiş dal kümeleri açılışta atlasa pişirilir (renk + normal + öz gölge) =====================
 const TL = { leafA: [0, 0], leafB: [1, 0], pineA: [2, 0], pineB: [3, 0], bushA: [0, 1], bushB: [1, 1], fern: [2, 1], tuft: [3, 1] };
@@ -3293,7 +3306,7 @@ const WATER_Y = -1.0;
 const TERR_GLSL = `
 varying vec3 vW; varying vec3 vN0; uniform sampler2D uNoise; uniform vec3 uGT,uGP,uVeg; uniform float uWet,uSnow,uDet; uniform vec3 uSunW; ` + CLS_GLSL + HM_GLSL + TRI_GLSL + `
 struct PS { vec3 c; vec2 n; float r; };
-PS lay(vec2 p, float L, float s, float k){ vec2 u=p*s, dx=dFdx(u), dy=dFdy(u); float l=k*8., i=floor(l), f=fract(l); vec2 oa=sin(vec2(3.,7.)*i)*.5, ob=sin(vec2(3.,7.)*(i+1.))*.5; f=smoothstep(.2,.8,f); PS o;
+PS lay(vec2 p, float L, float s, float k){ vec2 u=p*s, dx=dFdx(u), dy=dFdy(u); float l=k*8., i=floor(l), f=fract(l); vec2 oa=sin(vec2(3.,7.)*i)*.5, ob=sin(vec2(3.,7.)*(i+1.))*.5; f=smoothstep(.36,.64,f); PS o;
   vec3 a=vec3(0.), t=vec3(0.); if(f<.99){ a+=(1.-f)*textureGrad(uTA,vec3(u+oa,L),dx,dy).rgb; t+=(1.-f)*textureGrad(uTN,vec3(u+oa,L),dx,dy).rgb; } if(f>.01){ a+=f*textureGrad(uTA,vec3(u+ob,L),dx,dy).rgb; t+=f*textureGrad(uTN,vec3(u+ob,L),dx,dy).rgb; }
   o.c=a; o.n=t.xy*2.-1.; o.r=t.z; return o; }
 // yakın zemin: toprağa gömülü köşeli taşlar ve kuru yapraklar (doku tekrarı yok, konumdan üretilir)
@@ -3316,9 +3329,10 @@ function terrainMat() {
  float z1=texture2D(uNoise,P*.0061).r, z2=texture2D(uNoise,P*.047).g, z3=texture2D(uNoise,P*.27).a, z4=texture2D(uNoise,P*.018+.4).r; float sl=1.-n0.y;
  float mt=smoothstep(208.,250.,length(P))+1.-smoothstep(-32.,-19.,P.x+(z2-.5)*12.)+1.-smoothstep(-32.,-19.,P.y+(z2-.5)*12.); mt=min(mt,1.); bool hil=mt>.99, frh=hil&&distance(vW,cameraPosition)>160.;   // sınır tepeleri: altta kalan zemin katmanları hiç örneklenmez
  float wr=smoothstep(.17,.30,sl+(z2-.5)*.14+(z3-.5)*.05), wg=smoothstep(.27,.53,hm.g+(z2-.5)*.75+(z3-.5)*.45)*(1.-wr), z6=texture2D(uNoise,P*.071+.15).g, wk=smoothstep(.40,.62,hm.b+(z2-.5)*.45+(z3-.5)*.5)*mix(.25,1.,smoothstep(.38,.60,z6+(z3-.5)*.3));
- PS s0=PS(${v3(TEXSRC[LAY.soil].m)},vec2(0.),.7); if(!frh) s0=lay(P,${f1(LAY.soil)},.30,z4); vec3 lum=vec3(.2126,.7152,.0722); vec3 tc=s0.c; vec2 tn=s0.n*1.15; float tr=s0.r*1.25; tc*=mix(vec3(1.),uGP,smoothstep(.45,.75,z1)); tc*=uGT;
- if(wk>.01&&!hil){ PS k=lay(P,${f1(LAY.gravel)},.42,z4+.3); float h=smoothstep(.0,.6,wk*1.4-(1.-dot(k.c,lum)*9.)*.35); vec3 kg=mix(vec3(dot(k.c,lum)),k.c,.72); tc=mix(tc,kg*1.62*mix(vec3(1.),uGT,.6),h); tn=mix(tn,k.n*1.2,h); tr=mix(tr,k.r,h); }
- if(wg>.01&&!frh){ PS g=lay(P,${f1(LAY.grass)},.33,z4+.6); float h=smoothstep(.0,.55,wg*1.45-(1.-dot(g.c,lum)*5.)*.4); vec3 gc=g.c*vec3(.62,.80,.42)*uVeg*mix(.7,1.25,z1); tc=mix(tc,gc,h); tn=mix(tn,g.n*.9,h); tr=mix(tr,.95,h); }
+ vec3 lum=vec3(.2126,.7152,.0722); PS g=PS(vec3(0.),vec2(0.),.95), k=g; float hg=0., hk=0.; if(wg>.01&&!frh){ g=lay(P,${f1(LAY.grass)},.33,z4+.6); hg=smoothstep(.0,.55,wg*1.45-(1.-dot(g.c,lum)*5.)*.4); } if(wk>.01&&!hil&&hg<.995){ k=lay(P,${f1(LAY.gravel)},.42,z4+.3); hk=smoothstep(.0,.6,wk*1.4-(1.-dot(k.c,lum)*9.)*.35); }
+ PS s0=PS(${v3(TEXSRC[LAY.soil].m)},vec2(0.),.7); if(!frh&&max(hg,hk)<.995&&wr<.995) s0=lay(P,${f1(LAY.soil)},.30,z4); vec3 tc=s0.c; vec2 tn=s0.n*1.15; float tr=s0.r*1.25; tc*=mix(vec3(1.),uGP,smoothstep(.45,.75,z1)); tc*=uGT;
+ if(hk>0.){ float h=hk; vec3 kg=mix(vec3(dot(k.c,lum)),k.c,.72); tc=mix(tc,kg*1.62*mix(vec3(1.),uGT,.6),h); tn=mix(tn,k.n*1.2,h); tr=mix(tr,k.r,h); }
+ if(hg>0.){ float h=hg; vec3 gc=g.c*vec3(.62,.80,.42)*uVeg*mix(.7,1.25,z1); tc=mix(tc,gc,h); tn=mix(tn,g.n*.9,h); tr=mix(tr,.95,h); }
  vec3 td=vec3(tn.x,0.,tn.y);
  if(wr>.01&&!hil){ PB r1=triS(vW,n0,${f1(LAY.rock)},.17,5.); PB r2=triS(vW,n0,${f1(LAY.rock)},.031,5.); vec3 rc=mix(r1.c,r2.c,.45)*vec3(.62,.72,.86)*mix(.75,1.3,z2)*mix(vec3(1.),uGT,.55); float band=texture2D(uNoise,vec2(vW.y*.035+z2*.12,.3)).r; rc*=mix(.72,1.22,band); tc=mix(tc,rc,wr); td=mix(td,r1.d*1.1+r2.d*1.0,wr); tr=mix(tr,.86,wr); }
  tc*=mix(.78,1.18,z1)*mix(.9,1.1,z3);
@@ -3956,10 +3970,25 @@ const PMAX = 1400, PFX = (() => { const g = new THREE.InstancedBufferGeometry();
    else { float h=clamp(a*1.35-(1.-n)*.55,0.,1.); vec3 f=mix(vec3(.9,.09,.01),vec3(1.,.55,.12),smoothstep(.15,.5,h)); f=mix(f,vec3(1.,.9,.6),smoothstep(.55,.95,h)); f=mix(f,c*2.,.25); float k=s*smoothstep(0.,.25,h); gl_FragColor=vec4(f*k*6.*h,k*(1.-h)*.55); } }   // alev
 }` });
   const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 7; scene.add(M); return M; })();
-const beamPool = []; const beamMatBase = new THREE.MeshBasicMaterial({ color: 0xffffff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
-for (let i = 0; i < 160; i++) { const m = new THREE.Mesh(GEO.cyl, beamMatBase.clone()); m.visible = false; m.frustumCulled = false; scene.add(m); beamPool.push(m); }
+// mermi izleri, ışınlar ve buhar: hepsi tek çizim çağrısı. tür 0 ışın, 1 uçan mermi, 2 buhar izi, 3 ok/roket gövdesi
+const TMAX = 260, TRCM = (() => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (const n of ['aA', 'aB', 'aC', 'aD']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(TMAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); } g.instanceCount = TMAX;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation, uniforms: { uT: { value: 0 }, uPx: { value: .001 }, uNoise: PU.uNoise, uL: { value: new THREE.Vector3(1, 1, 1) } },
+    vertexShader: `attribute vec4 aA,aB,aC,aD; uniform float uT,uPx; varying vec2 vU; varying vec4 vC; varying vec3 vK; void main(){ float t=uT-aA.w, L=length(aB.xyz-aA.xyz), k=aD.x, h=min(aD.z*t,L), s=0.; vec3 d=(aB.xyz-aA.xyz)/max(L,.001); gl_Position=vec4(2.,2.,2.,1.); vU=vec2(0.); vC=vec4(0.); vK=vec3(0.); if(t<0.||t>aB.w) return;
+ float w=aC.w, al=1.; if(k<.5){ h=L; al=1.-t/aB.w; al*=al; } else if(k<1.5||k>2.5){ s=clamp(aD.z*t-aD.y,0.,L); if(s>=L-.01) return; } else { float q=t/aB.w; w*=1.+q*5.; al=(1.-q)*(1.-q); }
+ vec3 a=(viewMatrix*vec4(aA.xyz+d*s,1.)).xyz, b=(viewMatrix*vec4(aA.xyz+d*h,1.)).xyz; if(a.z>-.12&&b.z>-.12) return; if(a.z>-.12) a=mix(a,b,(-.12-a.z)/(b.z-a.z)); if(b.z>-.12) b=mix(b,a,(-.12-b.z)/(a.z-b.z));
+ vec3 p=mix(a,b,position.x), e=b-a; float mw=uPx*-p.z*(k>1.5&&k<2.5?1.2:4.2), ww=max(w,mw); al*=mix(1.,w/ww,.55); vec3 sd=normalize(cross(e+vec3(1e-5,0.,0.),p)); p+=sd*position.y*ww; p+=normalize(e+vec3(1e-5))*(position.x*2.-1.)*ww*.6; vU=vec2(position.x,position.y); vC=vec4(aC.rgb,al); vK=vec3(k,length(e),aD.w); gl_Position=projectionMatrix*vec4(p,1.); }`,
+    fragmentShader: `varying vec2 vU; varying vec4 vC; varying vec3 vK; uniform sampler2D uNoise; uniform vec3 uL; uniform float uT; void main(){ float v=vU.y*vU.y, core=exp(-v*26.), halo=exp(-v*4.5)*(1.-v);
+ if(vK.x<.5){ float f=.85+.3*texture2D(uNoise,vec2(vU.x*vK.y*.05-uT*2.,vK.z)).r; gl_FragColor=vec4((vC.rgb*halo*1.1+(vC.rgb*.35+.65)*core*7.)*vC.a*f,0.); }
+ else if(vK.x<1.5){ float a=pow(vU.x,1.7)*smoothstep(1.,.97,vU.x+v*.03); float hd=smoothstep(.72,.99,vU.x); gl_FragColor=vec4((vC.rgb*halo*(2.2+5.*hd)+(vC.rgb*.55+.45)*core*(6.+12.*hd))*a*vC.a,0.); }
+ else if(vK.x<2.5){ float n=texture2D(uNoise,vec2(vU.x*vK.y*.09+vK.z,vU.y*.12+vK.z)).r, s=exp(-v*3.)*(1.-v)*smoothstep(.15,.75,n+.12)*smoothstep(0.,.03,vU.x)*vC.a*.34; gl_FragColor=vec4(vC.rgb*uL*s,s); }
+ else { float b=step(v,.10)*smoothstep(0.,.04,vU.x), tp=smoothstep(.86,.90,vU.x), fl=step(vU.x,.16)*step(v,.8-vU.x*3.); float a=max(b,fl); vec3 c=mix(vC.rgb*uL*(1.-v*4.),vec3(3.,2.2,1.4),tp*.8); gl_FragColor=vec4(c*a+vC.rgb*halo*.25,a); } }` });
+  const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.renderOrder = 7; M.visible = false; M.userData = { i: 0, end: 0 }; scene.add(M); return M; })();
+function trace(kind, a, b, c, w, life, len = 0, spd = 0) { const g = TRCM.geometry, u = TRCM.userData, i = u.i++ % TMAX, o = i * 4, q = (n, x, y, z, k) => { const t = g.attributes[n], r = t.array; r[o] = x; r[o + 1] = y; r[o + 2] = z; r[o + 3] = k; t.addUpdateRange(o, 4); t.needsUpdate = true; }, clk = FX.clk; q('aA', a[0], a[1], a[2], clk); q('aB', b[0], b[1], b[2], life); q('aC', c[0], c[1], c[2], w); q('aD', kind, len, spd, Math.random()); u.end = Math.max(u.end, clk + life); }
+// uçan mermi: varış süresini döndürür
+function tracer(a, b, st) { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), t = L / st.v; trace(st.body ? 3 : 1, a, b, st.c, st.w, t + st.l / st.v + .05, st.l, st.v); if (st.tr) trace(2, a, b, [.8, .8, .82], st.tr, st.trl || .8, 0, st.v); return t; }
+const later = []; const after = (t, f) => { if (t < .012) f(); else if (later.length < 200) later.push([t, f]); };
 const ringPool = []; for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); ringPool.push(m); }
-const debris = []; const FX = { parts: [], beams: [], nums: [], dl: [], rings: [], shake: 0, hitmark: 0, killmark: 0, hurt: 0, flash: 0 };
+const debris = []; const FX = { clk: 0, parts: [], beams: [], nums: [], dl: [], rings: [], shake: 0, hitmark: 0, killmark: 0, hurt: 0, flash: 0 };
 const PKIND = { spark: 0, glow: 1, smoke: 2, fire: 3 };
 function part(o) { o.max = o.life; o.sd = Math.random() * .96 + .02; if (FX.parts.length < PMAX) FX.parts.push(o); }
 function spark(x, y, z, n, c, spd = 6, size = .12, life = .5, grav = 14) {
@@ -3977,7 +4006,10 @@ function explosion(x, z, R, col = [1, .55, .15], y = .8) {
   part({ x, y, z, vx: 0, vy: 0, vz: 0, life: .16, size: f * 1.1 + 1, c: [1, .85, .6], grav: 0, drag: 0, grow: 9, k: 1 });
   FX.rings.push({ x, y: gy + .15, z, r0: .5, r1: R + 1, life: .35, max: .35, c: [1, .7, .3] }); FX.dl.push({ x, y: y + 1.4, z, c: [1, .6, .25], rad: 16 + R * 4, life: .45, max: .45, i: 1.6 }); decal(x, z, R * .55);
 }
-function beam(a, b, c, life = .08, width = .05, jag = 0) { FX.beams.push({ a, b, c, life, max: life, w: width, jag }); }
+function beam(a, b, c, life = .08, width = .05, jag = 0) { if (!jag) return trace(0, a, b, c, width * 1.7, life); const n = 9; for (let r = 0; r < 2; r++) { let p = a; for (let k = 1; k <= n; k++) { const f = k / n, e = k === n ? b : [lerp(a[0], b[0], f) + rnd(-1, 1) * jag * .5, lerp(a[1], b[1], f) + rnd(-1, 1) * jag * .4, lerp(a[2], b[2], f) + rnd(-1, 1) * jag * .5]; trace(0, p, e, c, width * (r ? 1 : 2), life * (r ? 1.5 : .9)); p = e; } } }
+// merminin yere saplanması: toprak fışkırması, küçük iz
+function groundHit(x, y, z, big = 1) { for (let i = 0; i < 5; i++) part({ x, y: y + .04, z, vx: rnd(-1.1, 1.1), vy: rnd(1.4, 4) * big, vz: rnd(-1.1, 1.1), life: rnd(.35, .7), size: rnd(.10, .18) * big, c: [.23, .18, .13], grav: 4, drag: 2.6, grow: 1.1 * big, k: 2 }); chunks(x, y + .05, z, 3, [.13, .10, .07], 2.6, .05 * big); spark(x, y + .05, z, 3, [1, .7, .35], 3.5, .05, .22); decal(x, z, .16 * big, .16); }
+function metalHit(x, y, z, c, n = 5) { part({ x, y, z, vx: 0, vy: 0, vz: 0, life: .07, size: .34, c: [1, .85, .6], grav: 0, drag: 0, grow: 2, k: 1 }); spark(x, y, z, n, c, 7.5, .075, .32, 16); }
 function number(x, y, z, text, c, size = 22) { FX.nums.push({ x: x + rnd(-.3, .3), y, z: z + rnd(-.3, .3), text, life: .9, c, size }); }
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion();
 function setBeamSeg(m, a, b, w, col, alpha) {
@@ -3989,7 +4021,7 @@ function updateFX(dt, eye) {
   for (const p of FX.parts) { p.life -= dt; const d = 1 / (1 + p.drag * dt); p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     if (p.grav > 0) { const gy = (cave.visible ? CAVEH : TH)(p.x, p.z) + .04; if (p.y < gy) { p.y = gy; p.vy *= -.35; p.vx *= .6; p.vz *= .6; } } p.size += p.grow * dt; }
   FX.parts = FX.parts.filter(p => p.life > 0);
-  FX.beams.forEach(b => b.life -= dt); FX.beams = FX.beams.filter(b => b.life > 0);
+  FX.clk += dt; for (let i = later.length - 1; i >= 0; i--) if ((later[i][0] -= dt) <= 0) later.splice(i, 1)[0][1]();
   FX.nums.forEach(n => { n.life -= dt; n.y += dt * 1.4; }); FX.nums = FX.nums.filter(n => n.life > 0);
   FX.dl.forEach(d => d.life -= dt); FX.dl = FX.dl.filter(d => d.life > 0);
   FX.rings.forEach(r => r.life -= dt); FX.rings = FX.rings.filter(r => r.life > 0);
@@ -3998,14 +4030,7 @@ function updateFX(dt, eye) {
   { const g = PFX.geometry, A = g.attributes.aA.array, B = g.attributes.aB.array, C = g.attributes.aC.array; let i = 0; for (const ps of [1, 0]) for (const p of FX.parts) { if (i >= PMAX) break; if ((p.k === 2) !== !!ps) continue; const o = i * 4, a = clamp(p.life / p.max, 0, 1), k = p.k ?? 1; A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = p.size; B[o] = p.c[0]; B[o + 1] = p.c[1]; B[o + 2] = p.c[2]; B[o + 3] = k === 2 ? .5 * Math.min(1, a * 1.6) * Math.min(1, (1 - a) * 8 + .2) : k === 3 ? a : k === 0 ? Math.min(1, a * 2) : a * a; C[o] = p.vx; C[o + 1] = p.vy; C[o + 2] = p.vz; C[o + 3] = k + (p.sd ?? .5); i++; }
     g.instanceCount = i; for (const n of ['aA', 'aB', 'aC']) { const t = g.attributes[n]; t.clearUpdateRanges(); t.addUpdateRange(0, i * 4); t.needsUpdate = i > 0; } PFX.visible = i > 0; const e = G.env; if (e) { const L = e.cave ? .16 : e.sunI * .28 + .05; PFX.material.uniforms.uL.value.set(e.cave ? L : e.fog[0] * .8 + L * e.lcol[0], e.cave ? L * .85 : e.fog[1] * .8 + L * e.lcol[1], e.cave ? L * .7 : e.fog[2] * .8 + L * e.lcol[2]).multiplyScalar(1.15); } }
   syncDebris(dt);
-  // ışınlar
-  let bi = 0;
-  for (const b of FX.beams) { const a = clamp(b.life / b.max, 0, 1);
-    if (b.jag > 0) { let prev = b.a; for (let k = 1; k <= 9; k++) { const f = k / 9; const pt = k === 9 ? b.b : [lerp(b.a[0], b.b[0], f) + rnd(-1, 1) * b.jag * .5, lerp(b.a[1], b.b[1], f) + rnd(-1, 1) * b.jag * .4, lerp(b.a[2], b.b[2], f) + rnd(-1, 1) * b.jag * .5];
-        if (bi < beamPool.length) setBeamSeg(beamPool[bi++], prev, pt, b.w, b.c, a); prev = pt; } }
-    else if (bi < beamPool.length) setBeamSeg(beamPool[bi++], b.a, b.b, b.w, b.c, a);
-  }
-  for (; bi < beamPool.length; bi++) beamPool[bi].visible = false;
+  { const u = TRCM.material.uniforms; TRCM.visible = TRCM.userData.end > FX.clk; u.uT.value = FX.clk; u.uPx.value = 1 / (camera.projectionMatrix.elements[5] * Math.max(200, POST.h || H)); u.uL.value.copy(PFX.material.uniforms.uL.value); }
   let ri = 0;
   for (const r of FX.rings) { if (ri >= ringPool.length) break; const m = ringPool[ri++]; const f = 1 - r.life / r.max; const rad = lerp(r.r0, r.r1, 1 - (1 - f) * (1 - f));
     m.visible = true; m.position.set(r.x, r.y, r.z); m.scale.set(rad, rad, 1); m.material.color.setRGB(r.c[0] * 2.5, r.c[1] * 2.5, r.c[2] * 2.5); m.material.opacity = 1 - f; }
@@ -4023,7 +4048,7 @@ function syncDebris(dt) { const H = cave.visible ? CAVEH : TH; for (const [L, M]
       if (n < 200) { _o3.position.set(d.x, d.y, d.z); _o3.rotation.set(d.r, d.r * .7 + d.ax, d.ax); const k = Math.min(1, d.life * 2); if (M === SHL) _o3.scale.set(.022 * k, .07 * k, .022 * k); else _o3.scale.setScalar(d.s * k); _o3.updateMatrix(); M.setMatrixAt(n, _o3.matrix); if (M === DEB) M.setColorAt(n, _cl.setRGB(...d.c)); n++; } } M.count = n; if (n) { M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true; } } }
 // yanık izleri
 const DECN = 48, DEC = (() => { const g = new THREE.CircleGeometry(1, 20); g.rotateX(-Math.PI / 2); const m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uNoise: PU.uNoise }, vertexShader: 'varying vec2 vP; varying float vS; void main(){ vP=position.xz; vS=instanceMatrix[3].x*.37; gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 vP; varying float vS; uniform sampler2D uNoise; void main(){ float d=length(vP); float n=texture2D(uNoise,vP*.18+vS).r; float a=smoothstep(1.,.25,d+(n-.5)*.9); gl_FragColor=vec4(vec3(.012,.01,.009),a*.78); }' }), DECN); m.count = 0; m.frustumCulled = false; m.renderOrder = 1; surface.add(m); m.userData.i = 0; return m; })();
-function decal(x, z, r) { if (cave.visible) return; const i = DEC.userData.i++ % DECN; _o3.position.set(x, TH(x, z) + .035, z); _o3.rotation.set(0, Math.random() * 6, 0); { const e = .6, dx = TH(x + e, z) - TH(x - e, z), dz = TH(x, z + e) - TH(x, z - e); _o3.quaternion.setFromUnitVectors(_up, _v2.set(-dx / (2 * e), 1, -dz / (2 * e)).normalize()); } _o3.scale.setScalar(Math.max(.4, r)); _o3.updateMatrix(); DEC.setMatrixAt(i, _o3.matrix); DEC.count = Math.min(DECN, DEC.userData.i); DEC.instanceMatrix.needsUpdate = true; }
+function decal(x, z, r, mn = .4) { if (cave.visible) return; const i = DEC.userData.i++ % DECN; _o3.position.set(x, TH(x, z) + .035, z); _o3.rotation.set(0, Math.random() * 6, 0); { const e = .6, dx = TH(x + e, z) - TH(x - e, z), dz = TH(x, z + e) - TH(x, z - e); _o3.quaternion.setFromUnitVectors(_up, _v2.set(-dx / (2 * e), 1, -dz / (2 * e)).normalize()); } _o3.scale.setScalar(Math.max(mn, r)); _o3.updateMatrix(); DEC.setMatrixAt(i, _o3.matrix); DEC.count = Math.min(DECN, DEC.userData.i); DEC.instanceMatrix.needsUpdate = true; }
 
 // ===================== SİLAHLAR: profilden çıkarılmış, pahlı, parçalı modeller (+x namlu, +y üst, +z sağ) =====================
 const weaponRoot = new THREE.Group(); camera.add(weaponRoot); weaponRoot.rotation.y = Math.PI / 2;
@@ -4182,7 +4207,7 @@ const WP = {};
     const Q = J(H, [0, 0, 0]); Q.userData.hand = 1; const hd = (y, z) => { for (let i = 0; i < 4; i++) { const Y = y + .05 - i * .036; seg(Q, [-.045, Y, z * .03], [.018, Y, z * .056], .02, GLV, M.r); seg(Q, [.018, Y, z * .056], [.046, Y, 0], .019, GLV, M.r); } seg(Q, [-.05, y + .045, -z * .01], [-.05, y - .05, 0], .036, GLV, M.r); cone(Q, [-.06, y - .02, z * .02], [-.52, y - .28, z * .30], .062, .115, SLV, SL); cone(Q, [-.09, y - .037, z * .04], [-.2, y - .1, z * .11], .078, .092, CUF, M.m); }; hd(-.20, 1); hd(.16, -1); bake(H); H.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); weaponRoot.add(g); g.visible = false; }
 })();
 const muzzle = new THREE.Group(); weaponRoot.add(muzzle); muzzle.visible = false;      // namlu alevi: çapraz yıldız yüzeyler
-{ const t = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.translate(128, 128); for (let i = 0; i < 9; i++) { const a = i * .7 + Math.random() * .4, L = 60 + Math.random() * 64, g = x.createLinearGradient(0, 0, L, 0); g.addColorStop(0, 'rgba(255,240,200,.95)'); g.addColorStop(.35, 'rgba(255,170,70,.6)'); g.addColorStop(1, 'rgba(255,80,10,0)'); x.save(); x.rotate(a); x.fillStyle = g; x.beginPath(); x.moveTo(0, -11); x.quadraticCurveTo(L * .5, -13, L, 0); x.quadraticCurveTo(L * .5, 13, 0, 11); x.fill(); x.restore(); } const r = x.createRadialGradient(0, 0, 0, 0, 0, 60); r.addColorStop(0, 'rgba(255,255,240,1)'); r.addColorStop(.4, 'rgba(255,190,90,.55)'); r.addColorStop(1, 'rgba(255,120,30,0)'); x.fillStyle = r; x.fillRect(-128, -128, 256, 256); return new THREE.CanvasTexture(c); })();
+{ const t = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.translate(128, 128); x.filter = 'blur(2.5px)'; for (let i = 0; i < 13; i++) { const a = i * 2.4 + Math.random() * .6, L = 34 + Math.pow(Math.random(), 2) * 88, g = x.createLinearGradient(0, 0, L, 0); g.addColorStop(0, 'rgba(255,240,200,.95)'); g.addColorStop(.35, 'rgba(255,170,70,.6)'); g.addColorStop(1, 'rgba(255,80,10,0)'); x.save(); x.rotate(a); x.fillStyle = g; x.beginPath(); { const h = 5 + Math.random() * 7; x.moveTo(0, -h); x.quadraticCurveTo(L * .55, -h * .9, L, 0); x.quadraticCurveTo(L * .45, h * .8, 0, h); } x.fill(); x.restore(); } const r = x.createRadialGradient(0, 0, 0, 0, 0, 72); r.addColorStop(0, 'rgba(255,255,240,1)'); r.addColorStop(.4, 'rgba(255,190,90,.55)'); r.addColorStop(1, 'rgba(255,120,30,0)'); x.fillStyle = r; x.fillRect(-128, -128, 256, 256); return new THREE.CanvasTexture(c); })();
   const m = new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(6, 5, 4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); muzzle.userData.m = m; const f = new THREE.Mesh(new THREE.PlaneGeometry(.42, .42), m); f.rotation.y = Math.PI / 2; muzzle.add(f); for (const a of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(.62, .26), m); s.position.x = .16; s.rotation.x = a; muzzle.add(s); } muzzle.traverse(o => { o.frustumCulled = false; o.renderOrder = 21; }); }
 
 // ===================== KOMUTA PANELİ, KARTLAR, AYARLAR, HUD EKLERİ =====================
@@ -4251,8 +4276,9 @@ function resize() {
   renderer.setPixelRatio(base); renderer.setSize(W, H, false);
   camera.aspect = W / H; camera.updateProjectionMatrix();
   hud.width = W * DPR; hud.height = H * DPR; hud.style.width = W + 'px'; hud.style.height = H + 'px'; hx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  { const pr = base * (G.rs || 1); postResize(W * pr, H * pr); }
+  postSize();
 }
+function postSize() { const pr = (quality === 0 ? 1 : Math.min(DPR, 1.25)) * (G.rs || 1); postResize(W * pr, H * pr); }   // yalnız iç çözünürlük
 addEventListener('resize', resize);
 function setQuality(q) {   // 0 düşük, 1 orta, 2 yüksek, 3 ultra
   quality = q; if (G.state !== 'loading') localStorage.setItem('cs_q', q); renderer.shadowMap.enabled = q > 0; sun.castShadow = q > 0; const sm = [512, 2048, 4096, 4096][q]; sun.shadow.mapSize.set(sm, sm); renderer.shadowMap.type = q > 1 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -4263,6 +4289,8 @@ function setQuality(q) {   // 0 düşük, 1 orta, 2 yüksek, 3 ultra
 }
 
 // ===================== OLAYLAR (game.py handle_events) =====================
+// mermi görünüşü: c renk, w kalınlık, l iz boyu, v hız (m/sn), tr buhar izi kalınlığı
+const SHOTS = [{ c: [1, .50, .13], w: .13, l: 5.5, v: 340 }, { c: [1, .55, .18], w: .08, l: 2.4, v: 260 }, 0, { c: [1, .80, .50], w: .17, l: 16, v: 620, tr: .035, trl: 1.1 }, { c: [1, .5, .15], w: .16, l: 4, v: 90 }, { c: [.30, .20, .12], w: .055, l: 1.5, v: 130, body: 1, tr: .022, trl: .6 }, 0, 0], AMMOC = [0, [1, .32, .06], [.35, 1, .22], [.35, .75, 1]], BOTSHOT = { rshot: { c: [.12, .70, 1], w: .13, l: 3.4, v: 230 }, dshot: { c: [.16, .75, 1], w: .11, l: 3, v: 230 }, tshot: { c: [1, .52, .14], w: .13, l: 4.2, v: 280 }, snipe: { c: [.15, 1, .22], w: .15, l: 9, v: 300, tr: .03 } };
 const _mw = new THREE.Vector3();
 function ownMuzzle(x, z, yaw) {   // kendi atışlarında çıkış noktası: silah namlusunun ucu
   if (S.loc !== 'yuzey' || Math.hypot(x - S.px, z - S.pz) > 1.5 || !weaponRoot.visible || G.state === 'title') return null;
@@ -4277,20 +4305,25 @@ function handleEvents(evs) {
       const mx = x + Math.cos(yaw) * 1.3 - Math.sin(yaw) * .27, mz = z + Math.sin(yaw) * 1.3 + Math.cos(yaw) * .27;
       const ex = x + Math.cos(yaw) * dist, ez = z + Math.sin(yaw) * dist, hit = dist < K.FIRE_RANGE - .01 || (pellet && dist < 27.9);
       const gy = TH(ex, ez), own = Math.hypot(x - S.px, z - S.pz) < 1.5, ry = own ? G.eye[1] + Math.tan(clamp(G.pitch, -1.2, 1.2)) * dist : gy + 1.2, ey = hit ? clamp(ry, gy + .3, gy + 2.2) : Math.max(ry, gy + .05);
-      const om = ownMuzzle(x, z, yaw); beam(om || [mx, 1.4, mz], [ex, ey, ez], pellet ? [1, .7, .3] : [.4, 1, 1], .07, pellet ? .025 : .045);
-      if (hit) spark(ex, ey, ez, 3, [1, .8, .5], 4, .08, .25); if (own && !pellet || own && Math.random() < .2) ejectShell();
+      const om = ownMuzzle(x, z, yaw), A = om || [mx, TH(mx, mz) + 1.4, mz], wp = own ? S.weapon : pellet ? 1 : 0; let B = [ex, ey, ez], gr = 0;
+      if (own && !(hit && evs.some(q => q[0] === 'hit' || q[0] === 'kill'))) for (let k = 1, p = 0, pd = 9; k <= 40; k++) { const f = (k / 40) ** 2, h = TH(lerp(x, ex, f), lerp(z, ez, f)), d = lerp(G.eye[1], ry, f) - h; if (d < 0) { const q = lerp(p, f, pd / (pd - d)), X = lerp(x, ex, q), Z = lerp(z, ez, q); B = [X, TH(X, Z), Z]; gr = 1; break; } p = f; pd = d; }   // nereye bakıyorsan mermi oraya saplanır
+      if (wp === 7) { for (let i = 0; i < 9; i++) { const v = rnd(12, 24), a = yaw + rnd(-.13, .13); part({ x: A[0], y: A[1], z: A[2], vx: Math.cos(a) * v, vy: rnd(-1, 1.6) + (B[1] - A[1]) * .6, vz: Math.sin(a) * v, life: rnd(.3, .6), size: rnd(.05, .12), c: i % 3 ? [.62, .80, .95] : [.4, .8, 1], grav: 1.5, drag: 2, grow: i % 3 ? 1.5 : 0, k: i % 3 ? 2 : 1 }); } }
+      else if (wp === 6) beam(A, B, [.35, .62, 1], .1, .035, .5);
+      else { const st = SHOTS[wp] || SHOTS[0], q = !pellet && S.ammo && own ? Object.assign({}, st, { c: AMMOC[S.ammo] }) : st, t = tracer(A, B, q); if (gr) after(t, () => groundHit(B[0], B[1], B[2], wp === 3 || wp === 5 ? 1.7 : pellet ? .7 : 1)); else if (hit) after(t, () => metalHit(B[0], B[1], B[2], q.body ? [1, .8, .5] : q.c, pellet ? 2 : 5));
+        if (om && (!pellet || Math.random() < .25)) { const f = [Math.cos(yaw), Math.sin(yaw)]; for (let i = 0; i < 2; i++) part({ x: om[0], y: om[1], z: om[2], vx: f[0] * rnd(5, 11) + rnd(-2, 2), vy: rnd(-1, 2), vz: f[1] * rnd(5, 11) + rnd(-2, 2), life: rnd(.06, .14), size: .012, c: [1, .7, .3], grav: 8, drag: 1, grow: 0, k: 0 }); } }
+      if (own && !pellet || own && Math.random() < .2) ejectShell();
       if (Math.hypot(x - S.px, z - S.pz) < 1.5) { G.recoil = pellet ? 1.6 : 1; G.fireFlash = .05; }
-       FX.dl.push({ x: mx, y: 1.4, z: mz, c: [.8, .9, 1], rad: 12, life: .06, max: .06 }); sfx(pellet ? 'shot2' : 'shot'); }
+       FX.dl.push({ x: mx, y: 1.4, z: mz, c: wp >= 6 ? [.5, .75, 1] : [1, .72, .42], rad: 12, life: .06, max: .06 }); sfx(pellet ? 'shot2' : 'shot'); }
     else if (k === 'beam') { const [, x, z, yaw, dist] = ev; const ex = x + Math.cos(yaw) * dist, ez = z + Math.sin(yaw) * dist;
-      beam(ownMuzzle(x, z, yaw) || [x + Math.cos(yaw) * 1.3 - Math.sin(yaw) * .27, 1.4, z + Math.sin(yaw) * 1.3 + Math.cos(yaw) * .27], [ex, 1.2, ez], [1, .2, .15], .05, .07); G.fireFlash = .05; if (dist < 44) spark(ex, 1.2, ez, 2, [1, .5, .3], 3, .1, .2); }
-    else if (k === 'hit') { const [, x, z, d, who] = ev, gy = TH(x, z); spark(x, gy + 1.1, z, 4, [1, .75, .35], 4.5, .09, .3); if (who === myPid()) { number(x, gy + 2.1, z, String(d | 0), [1, .95, .8], 20); FX.hitmark = 1; sfx('hit'); } }
+      beam(ownMuzzle(x, z, yaw) || [x + Math.cos(yaw) * 1.3 - Math.sin(yaw) * .27, 1.4, z + Math.sin(yaw) * 1.3 + Math.cos(yaw) * .27], [ex, G.eye && Math.hypot(x - S.px, z - S.pz) < 1.5 ? G.eye[1] + Math.tan(clamp(G.pitch, -1.2, 1.2)) * dist : TH(ex, ez) + 1.2, ez], [1, .12, .07], .05, .05); G.fireFlash = .05; if (dist < 44) spark(ex, 1.2, ez, 2, [1, .5, .3], 3, .1, .2); }
+    else if (k === 'hit') { const [, x, z, d, who] = ev, gy = TH(x, z); spark(x, gy + 1.1, z, 3, [1, .72, .32], 6, .07, .28); if (who === myPid()) { number(x, gy + 2.1, z, String(d | 0), [1, .95, .8], 20); FX.hitmark = 1; sfx('hit'); } }
     else if (k === 'crit') { const [, x, z] = ev, gy = TH(x, z); number(x, gy + 2.7, z, 'KRİTİK!', [1, .85, .1], 28); spark(x, gy + 1.2, z, 8, [1, .9, .2], 6, .12, .4); }
     else if (k === 'kill') { const [, kind, x, z, who] = ev; const col = EN_COL[kind] || [1, .5, .2], big = { boss: 8, tank: 3, havan: 2, zirhli: 1.5 }[kind] || 1;
       const gy = TH(x, z); explosion(x, z, 1 + big * .6, col); spark(x, gy + 1, z, 10, col, 7, .14, .8); chunks(x, gy + 1, z, Math.min(34, 7 + big * 5 | 0), [.10, .105, .115], 6 + big, .15 + big * .03); if (who === myPid()) FX.killmark = 1;
       if (kind === 'boss') { FX.shake = 1.5; FX.flash = .35; }
       FX.shake = Math.max(FX.shake, Math.min(.3, 3 / (Math.hypot(x - px, z - pz) + 6)) * Math.sqrt(big)); sfx('boom'); }
     else if (k === 'boom') { const [, x, z, R] = ev; explosion(x, z, R); FX.shake = Math.max(FX.shake, Math.min(.8, 7 / (Math.hypot(x - px, z - pz) + 5)) * Math.min(2, R / 3)); sfx('boom'); }
-    else if (k === 'snipe') { const [, x, z, tx, tz] = ev; beam([x, 1.8, z], [tx, (tx || tz) ? 1.5 : 3.5, tz], [.3, 1, .4], .12, .04); spark(x, 1.8, z, 2, [.4, 1, .5], 4, .1, .2);
+    else if (k === 'snipe') { const [, x, z, tx, tz] = ev; tracer([x, TH(x, z) + 1.8, z], [tx, (tx || tz) ? TH(tx, tz) + 1.4 : 3.5, tz], BOTSHOT.snipe); spark(x, TH(x, z) + 1.8, z, 2, [.4, 1, .5], 4, .1, .2);
       if (Math.hypot(tx - px, tz - pz) < 1.5) { FX.hurt = Math.min(1, FX.hurt + .15); FX.shake = Math.max(FX.shake, .08); } }
     else if (k === 'mortar') { const [, x, z] = ev; puff(x, 2, z, 6, [.6, .6, .6], .8, 1.5, 1); beam([x, 2.5, z], [0, 4, 0], [1, .3, .2], .25, .08); explosion(0, 0, 2); FX.shake = Math.max(FX.shake, .25); }
     else if (k === 'shock') { FX.rings.push({ x: 0, y: .3, z: 0, r0: 2, r1: 16, life: .7, max: .7, c: [.4, .9, 1] }); FX.shake = Math.max(FX.shake, .4); FX.dl.push({ x: 0, y: 3, z: 0, c: [.4, .9, 1], rad: 40, life: .5, max: .5 }); }
@@ -4306,11 +4339,11 @@ function handleEvents(evs) {
     else if (k === 'bolt') { const [, x, z] = ev; beam([x, 48, z], [x, 1, z], [.8, .9, 1], .35, .22, .25); FX.flash = Math.max(FX.flash, .35); sfx('boom'); if (G.wxW !== S.wave) { G.wxW = S.wave; toast('Elektrik fırtınası!', 3); } }
     else if (k === 'arc') { const [, x, z, x2, z2] = ev; beam([x, 1.2, z], [x2, 1.2, z2], [.7, .9, 1], .12, .06, .5); }
     else if (k === 'rshot' || k === 'dshot' || k === 'tshot') { const [, x, z, tx, tz] = ev; const y0 = k === 'rshot' ? 1 : k === 'dshot' ? 4.2 : 1.3;
-      beam([x, y0, z], [tx, 1, tz], k === 'tshot' ? [1, .85, .4] : [.4, 1, 1], .07, .035);
+      { const B = [tx, TH(tx, tz) + 1.1, tz]; after(tracer([x, TH(x, z) + y0, z], B, BOTSHOT[k]), () => metalHit(...B, BOTSHOT[k].c, 2)); }
       const L = k === 'tshot' ? pools.turrets : k === 'rshot' ? pools.robots : null;
       if (L) for (const o of L) if (Math.abs(o.position.x - x) < .6 && Math.abs(o.position.z - z) < .6) { o.userData.aim = Math.atan2(tz - z, tx - x); o.userData.fl = .06; } }
-    else if (k === 'rocket') { const [, , , tx, tz] = ev; beam([0, 5, 0], [tx, 1, tz], [1, .6, .2], .15, .12); }
-    else if (k === 'grenade') { const [, x, z, tx, tz] = ev; beam([x, 1.5, z], [tx, .5, tz], [.5, 1, .5], .15, .05); }
+    else if (k === 'rocket') { const [, , , tx, tz] = ev; tracer([0, 5, 0], [tx, TH(tx, tz) + 1, tz], { c: [1, .55, .18], w: .18, l: 6, v: 320, tr: .10, trl: 1.4 }); }
+    else if (k === 'grenade') { const [, x, z, tx, tz] = ev; trace(2, [x, TH(x, z) + 1.5, z], [tx, TH(tx, tz) + .5, tz], [.7, .8, .7], .05, .7, 0, 200); }
     else if (k === 'airstrike') { const [, x, z, R] = ev; beam([x, 80, z], [x, 0, z], [1, .8, .5], .3, R * .25); FX.rings.push({ x, y: .2, z, r0: 1, r1: R + 3, life: .6, max: .6, c: [1, .6, .2] }); FX.shake = Math.max(FX.shake, .6); }
     else if (k === 'dash') { const [, x0, z0, x1, z1] = ev; for (let i = 0; i < 14; i++) { const f = i / 13; puff(lerp(x0, x1, f), 1.2, lerp(z0, z1, f), 1, [.6, .8, 1], .5, .5, .5); } sfx('dash'); }
     else if (k === 'timeslow') { G.timeslow = ev[1]; FX.flash = .25; }
@@ -4338,7 +4371,7 @@ function handleEvents(evs) {
       FX.flash = Math.max(FX.flash, .45); FX.shake = Math.max(FX.shake, .25);
       FX.rings.push({ x: S.px, y: .3, z: S.pz, r0: 1, r1: 9, life: .8, max: .8, c: col }); FX.rings.push({ x: S.px, y: .3, z: S.pz, r0: .5, r1: 14, life: 1.1, max: 1.1, c: [1, 1, 1] });
       if (K.upgrades[u]) G.buyMsg = { t: 2.2, txt: '+ ' + K.upgrades[u][1] + (S.lv[u] ? '  Sv.' + S.lv[u] : ''), c: css(col) }; }
-    else if (k === 'rocket_p') { spark(ev[1], 1, ev[2], 3, [1, .6, .2], 3, .08, .3); }
+    else if (k === 'rocket_p') { const [, x, z, tx, tz] = ev, A = ownMuzzle(x, z, 0) || [x, TH(x, z) + 1.4, z]; tracer(A, [tx, TH(tx, tz) + 1, tz], { c: [1, .55, .18], w: .16, l: 5, v: 420, tr: .10, trl: 1.5 }); for (let i = 0; i < 3; i++) part({ x: A[0], y: A[1], z: A[2], vx: rnd(-.6, .6), vy: rnd(.2, .7), vz: rnd(-.6, .6), life: rnd(.4, .7), size: .05, c: [.4, .4, .41], grav: -.4, drag: 2, grow: .4, k: 2 }); spark(A[0], A[1], A[2], 8, [1, .6, .2], 6, .07, .25); if (Math.hypot(x - S.px, z - S.pz) < 1.5) { G.recoil = 1.8; G.fireFlash = .06; } }
     else if (k === 'snipe' || k === 'rocket' || k === 'emp' || k === 'dome' || k === 'shiptop' || k === 'rockfall') { sfx(k === 'snipe' ? 'sniper' : k, ev[1], ev[2]); if (k === 'emp') FX.rings.push({ x: S.px, y: .3, z: S.pz, r0: 1, r1: 20, life: .6, max: .6, c: [.5, .8, 1] }); if (k === 'rockfall') FX.shake = Math.max(FX.shake, .5); }
     else if (k === 'travel') { G.warpT0 = G.t; FX.shake = .6; G.banner = ['YENİ DÜNYA', S.wname, 6, [.4, .8, 1]]; sfx('wave'); }
     else if (k === 'gameover') { FX.flash = .6; FX.shake = 1.2; }
@@ -4993,7 +5026,7 @@ async function startGame() {
   pyNew(Math.floor(Math.random() * 1e9), G.diff || 'normal'); netRejoin(); S = JSON.parse(pyStep(0, 0, 0, 0, Math.PI, -1, 0, 0, 0, '', ''));
   try { const d = new Date().toDateString(); if (localStorage.cs_daily !== d && G.mode !== 'guest') { const y = new Date(Date.now() - 864e5).toDateString(); const st = localStorage.cs_daily === y ? (+localStorage.cs_streak || 0) + 1 : 1; localStorage.cs_daily = d; localStorage.cs_streak = st; const r = 100 * Math.min(st, 7); pyBonus(r); setTimeout(() => toast('Günlük ödül: +' + r + ' para (seri ' + st + ' gün)', 4), 1500); } } catch (e) { }
   Object.assign(G, { state: 'play', yaw: Math.PI, pitch: 0, tut: 16, loc0: '', banner: null, acc: 0, lastCore: S.chp, lastPhp: S.php, fade: 0 });
-  for (const [, e] of pools.ents) e.root.removeFromParent(); pools.ents.clear(); FX.parts.length = 0; FX.beams.length = 0; FX.nums.length = 0; FX.rings.length = 0;
+  for (const [, e] of pools.ents) e.root.removeFromParent(); pools.ents.clear(); FX.parts.length = 0; later.length = 0; FX.nums.length = 0; FX.rings.length = 0;
   for (const [, g] of pools.nodes) g.removeFromParent(); pools.nodes.clear();
   try { cave.visible = true; renderer.compile(scene, camera); cave.visible = false; } catch (e) { }
   lockPointer();
@@ -5024,10 +5057,11 @@ function frame(now) {
   requestAnimationFrame(frame); window.__fr = (window.__fr || 0) + 1;
   let dt = Math.min(.1, (now - last) / 1000); last = now; if (window.__fixedDt) dt = window.__fixedDt;
   G.t += dt; fpsT += dt; fpsN++; if (fpsT > .5) { fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
-  // dinamik çözünürlük: hedef ~60 FPS
+  // dinamik çözünürlük: hedef 60 FPS, en az %60. Çözünürlük düşürmek işe yaramıyorsa (sınır ekran kartı değilse) tam çözünürlükte kalır
   G.ema = G.ema ? G.ema * .97 + dt * .03 : dt; G.rsT = (G.rsT || 0) + dt;
-  if (!window.__norse && G.rsT > 1.2 && G.state !== 'loading') { G.rsT = 0; const rs = G.rs || 1; G.rsU = (G.rsU || 0) + 1.2; G.rsW ||= 6;
-    if (G.ema > 1 / 50 && rs > .5) { if (G.rsUp && G.rsU < 6) G.rsW = Math.min(90, G.rsW * 2); G.rs = Math.max(.5, rs - .1); G.rsU = 0; G.rsUp = false; resize(); } else if (G.ema < 1 / 56 && rs < 1 && G.rsU > G.rsW) { G.rs = Math.min(1, rs + .1); G.rsU = 0; G.rsUp = true; resize(); } }
+  if (!window.__norse && G.rsT > 1.4 && G.state !== 'loading' && !document.hidden) { G.rsT = 0; const rs = G.rs || 1, set = (v) => { G.rs = Math.round(clamp(v, .6, 1) * 50) / 50; G.rsE = G.ema; G.rsU = 0; G.ema = 0; postSize(); }; G.rsU = (G.rsU || 0) + 1.4; G.rsL = Math.max(0, (G.rsL || 0) - 1.4); G.rsW ||= 6;
+    if (G.rsDn) { G.rsN = G.ema > G.rsE * .97 ? (G.rsN || 0) + 1 : 0; G.rsDn = false; if (G.rsN >= 2) { G.rsN = 0; G.rsL = 60; set(1); return; } }
+    if (G.ema > 1 / 56 && rs > .6 && !G.rsL) { if (G.rsUp && G.rsU < 6) G.rsW = Math.min(90, G.rsW * 2); G.rsUp = false; set(Math.max(rs - .16, Math.min(rs - .06, rs * Math.sqrt(1 / 60 / G.ema)))); G.rsDn = true; } else if (G.ema < 1 / 58 && rs < 1 && G.rsU > G.rsW) { set(rs + .08); G.rsUp = true; } }
   if (!S) return; if (G.slow > 0) { G.slow -= dt; if (G.state === 'play' && G.mode !== 'guest') dt *= .32; }
   const title = G.state === 'title';
   const live = G.state === 'play', bg = !live && (G.mode === 'guest' ? G.state === 'pause' || G.state === 'over' : G.state === 'pause' && NET.role === 'host' && NET.cl.length);   // co-op'ta duraklatan yalnız kendini durdurur
@@ -5122,7 +5156,7 @@ async function boot() {
     { const o = (new URLSearchParams(location.search).get('oda') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 6); if (o) { $('codein').value = o.toUpperCase(); netJoin(o); } }   // davet bağlantısı
   } catch (e) { setMsg('Hata: ' + e.message); console.error(e); }
 }
-window.__G = G; window.__dbg = { drawSort, THREE, WP, buddy, bake, PCOL3, VO, AVS, W2, TH, setCol, HURTS, MK, fx: (x, z, R) => explosion(x, z, R), enterMine: () => { setP('use', 1); }, ps: (...a) => pyStep(...a), NET, pyJoin: () => pyJoin(), setP: (k, v) => { pending[k] = v; }, get S() { return S; }, FX, pools, scene, camera, renderer, startGame, setQuality, openShop, closeShop, keys, pending };
+window.__G = G; window.__dbg = { upFX: (d) => updateFX(d, G.eye), ev: (e) => handleEvents(e), POST, drawSort, THREE, WP, buddy, bake, PCOL3, VO, AVS, W2, TH, setCol, HURTS, MK, fx: (x, z, R) => explosion(x, z, R), enterMine: () => { setP('use', 1); }, ps: (...a) => pyStep(...a), NET, pyJoin: () => pyJoin(), setP: (k, v) => { pending[k] = v; }, get S() { return S; }, FX, pools, scene, camera, renderer, startGame, setQuality, openShop, closeShop, keys, pending };
 boot();
 
 window.__gal = (ks, x0, z0, yaw, gap = 2.6, lod = 0) => { const c = Math.cos(yaw), sn = Math.sin(yaw); let o = -(ks.length - 1) / 2 * gap; window.__galG?.removeFromParent(); const R = window.__galG = new THREE.Group(); surface.add(R); for (const k of ks) { const root = new THREE.Group(), m = lod ? { g: simple(k) } : spawnModel(k); root.add(m.g); const x = x0 - sn * o, z = z0 + c * o; root.position.set(x, TH(x, z), z); root.rotation.y = -(yaw + Math.PI) + .45; if (lod) m.g.children[1].visible = false; else animEnemy({ m, kind: k, phase: .9, id: 1, shield: 1 }, .5); R.add(root); o += gap; } return ks.length; };
