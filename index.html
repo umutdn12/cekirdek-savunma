@@ -148,7 +148,8 @@ DIFFS = {"kolay": (0.8, 1.25), "normal": (1.0, 1.0), "zor": (1.3, 0.9), "kabus":
 THREAT_MAX, UP_T, HP_T, DPS_T = 8.0, 0.25, 0.45, 0.3   # uyarlanan zorluk: üst sınır, gece başına artış, can ve hasar payı
 CARDS = {"para": "+%d para", "can": "Çekirdek +%15 can (kalıcı)", "hasar": "Kalıcı +%8 hasar", "hiz": "Kalıcı +%6 hız",
          "cevher": "+10 demir +4 kristal +1 hücre", "tamir": "Çekirdek ve oyuncu tam iyileşir", "kalkan": "Çekirdeğe 300 kalkan"}
-ORDERS = ["savun", "takip", "saldir", "kaz"]
+PET_RUN, PET_REST, PET_TRUST = 4.0, 2.2, 3   # yabani hayvan: kaç sn kaçar, kaç sn soluklanır, kaç kez sakinleştirilir
+ORDERS = ["savun", "takip", "saldir", "kaz", "oto"]
 
 # ad: (can, hız, saniyelik hasar, menzil, yarıçap, ödül, ilk dalga, zırh(0-1), bütçe, Türkçe ad)
 ENEMIES = {
@@ -303,7 +304,7 @@ _u("kask_lamba", "Maden", "Kask lambası", "kazma", 3, 70, "Göçük uyarısı v
 _u("hazine", "Maden", "Hazine avcısı", "zengin", 3, 110, "%15/seviye kazarken ek enerji hücresi")
 _u("cekirdek_enerji", "Çekirdek", "Çekirdek jeneratörü", "can", 3, 100, "Saniyede çekirdek canı yeniler")
 _u("duvar_guc", "Çekirdek", "Gemi duvarları", "can", 5, 70, "Üs duvarı +%40 can")
-_u("kapi", "Çekirdek", "Gemi kapıları", "duvar_guc", 3, 110, "Kapıları kapatır, kapı canı artar")
+_u("kapi", "Çekirdek", "Gemi kapıları", "duvar_guc", 3, 110, "Kapılara enerji perdesi: sen geçersin, düşman geçemez")
 _u("duvar_tamir", "Çekirdek", "Duvar onarımı", "duvar_guc", 3, 90, "Duvarlar kendini onarır")
 _u("keskin_tufek", "Silah", "Keskin nişancı tüfeği", "keskin", 1, 140, "4 numaralı silah: uzun menzil, delici")
 _u("roketatar", "Silah", "Roketatar", "patlayici", 1, 160, "5 numaralı silah: alan hasarı")
@@ -411,6 +412,7 @@ class Enemy:
     guard: int = -1
     stage: int = 0
     inside: bool = False
+    rogue: bool = False   # antlaşma sürerken gelen başıboş birlik (yalnız adv)
     cd: float = 0.0
     age: float = 0.0
     shield: float = 0.0
@@ -566,11 +568,12 @@ class Sim:
         st = self.fs[f]; R = self.res
         if act == "elci" and self.money >= 40: self.money -= 40; st["stand"] = min(100, st["stand"] + 8)
         elif act == "hediye" and R["demir"] >= 10 and R["kristal"] >= 2: R["demir"] -= 10; R["kristal"] -= 2; st["stand"] = min(100, st["stand"] + 14)
-        elif act == "ateskes" and st["mode"] == "savas" and st["stand"] >= 10 and self.money >= 100: self.money -= 100; st["mode"] = "ateskes"; st["t"] = 240.0
+        elif act == "ateskes" and st["mode"] == "savas" and st["stand"] >= 10 and self.money >= 100: self.money -= 100; st["mode"] = "ateskes"; st["t"] = 240.0; self.retreat(f)
         elif act == "baris" and st["mode"] == "ateskes" and st["stand"] >= 35 and self.money >= 250: self.money -= 250; st["mode"] = "baris"
         elif act == "ittifak" and st["mode"] == "baris" and st["stand"] >= 65 and R["hucre"] >= 3: R["hucre"] -= 3; st["mode"] = "ittifak"
         elif act == "sat" and st["mode"] != "savas" and R["demir"] >= 10: R["demir"] -= 10; self.money += 50 + (20 if st["mode"] != "ateskes" else 0)
         elif act == "al" and st["mode"] != "savas" and self.money >= 90 and st["stand"] >= 20: self.money -= 90; R["hucre"] += 1
+        elif act == "boz" and self.adv and st["mode"] != "savas": self.break_treaty(f); return
         else: return
         self.events.append(("diplo", act, f))
 
@@ -618,7 +621,9 @@ class Sim:
         r = random.Random(self.wave * 31 + 7); w = self.wave
         pool = [("kill", 15 + 6 * w, "Düşman öldür"), ("mine", 8 + w, "Cevher kaz"), ("raid", 1, "Düşman üssünü yık"),
                 ("chest", 1, "Keşif sandığı aç"), ("kill", 30 + 8 * w, "Düşman öldür")]
-        ff = r.choice(list(FACS)); fq = ("raid_f", 1, FACS[ff] + " üssünü yık")
+        ff = r.choice(list(FACS))
+        if self.adv and self.fs[ff]["mode"] != "savas": ff = RIVAL[ff]
+        fq = ("raid_f", 1, FACS[ff] + " üssünü yık")
         self.quests = []
         for t, n, nm in r.sample(pool, 2) + [fq]:
             self.quests.append({"t": t, "n": n, "got": 0, "name": nm, "done": False, "reward": int(60 + 25 * w + 4 * n), "fac": ff if t == "raid_f" else None})
@@ -644,6 +649,15 @@ class Sim:
 
     def gen_pets(self):
         r = random.Random(self.rng.random()); self.wild_pets = []
+        if self.adv:   # canlı oyun: her biri haritanın ayrı diliminde, üsten uzakta; [x, z, tür, güven, kaçış gücü, dinlenme]
+            sec = list(range(len(PETS))); r.shuffle(sec)
+            for i, t in zip(sec, PETS):
+                if t in self.pets: continue
+                for _t in range(200):
+                    a, d = (i + r.uniform(0.15, 0.85)) * math.pi / 2 / len(PETS), r.uniform(85, 180); x, z = d * math.cos(a), d * math.sin(a)
+                    if all(math.hypot(x - ox, z - oz) > 18 for ox, oz in self.out_pos()) and all(math.hypot(x - p[0], z - p[1]) > p[2] + 4 for p in POOLS) and all(math.hypot(x - q[0], z - q[1]) > 40 for q in self.wild_pets): break
+                self.wild_pets.append([x, z, t, 0, PET_RUN, 0.0])
+            return
         for t in PETS:
             for _t in range(30):
                 x, z = r.uniform(26, 100), r.uniform(26, 100)
@@ -719,8 +733,24 @@ class Sim:
     def total_upgrades(self): return sum(self.lv.values())
 
     # ---------- hasar ----------
+    def friend(self, e):
+        """Ateşkes, barış ya da ittifak yapılan fraksiyonun üs birliği mi? (yalnız canlı oyun)"""
+        if not self.adv or not 0 <= e.guard < len(self.outposts): return False
+        f = self.outposts[e.guard]["fac"]
+        return f is not None and self.fs[f]["mode"] != "savas"
+
+    def retreat(self, f):   # antlaşma anında saldıran birlikler ödülsüz çekilir
+        if not self.adv: return
+        for e in self.enemies:
+            if e.guard < 0 and FACTION.get(e.kind) == f and not e.rogue: e.hp = 0; self.events.append(("retreat", e.x, e.z))
+        self.queue = [k for k in self.queue if FACTION.get(k) != f]
+
     def hurt_enemy(self, e, d, quiet=False, ignore_armor=False):
         if e.hp <= 0 or e.invisible: return
+        if self.friend(e):
+            if (self.acting or self.own) and self.t - getattr(self, "fr_t", -9) > 1.5: self.fr_t = self.t; self.events.append(("friendly", self.pid, self.outposts[e.guard]["fac"]))
+            return
+        who = self.pid if self.acting or self.own else -1   # vuruş işareti yalnız vuran oyuncunun ekranında çıkar
         if not ignore_armor:
             if e.armor > 0: d *= 1 + 0.2 * self.lv["kalkan_kirici"]
             d *= 1 - e.armor * (1 - 0.3 * self.lv["zirh_delen"])
@@ -737,10 +767,10 @@ class Sim:
             e.shield_t = 3.0
             ab = min(e.shield, d); e.shield -= ab; d -= ab
             if d <= 0:
-                if not quiet: self.events.append(("hit", e.x, e.z, ab))
+                if not quiet: self.events.append(("hit", e.x, e.z, ab, who))
                 return
         e.hp -= d
-        if not quiet: self.events.append(("hit", e.x, e.z, d))
+        if not quiet: self.events.append(("hit", e.x, e.z, d, who))
         if e.hp <= 0: self.kill(e)
 
     def kill(self, e, reward=True):
@@ -753,6 +783,7 @@ class Sim:
         if e.trait == "patlayan" and reward: self.shockwave(e.x, e.z, 5.0, 22 + self.wave, 0.9, False)
         if e.kind == "uretec" and e.guard >= 0: self.outpost_cleared(e); return
         f = None if e.guard >= 9000 else FACTION.get(e.kind) or (self.outposts[e.guard]["fac"] if 0 <= e.guard < len(self.outposts) else None)
+        if self.adv and e.guard < 9000: f = self.outposts[e.guard]["fac"] if 0 <= e.guard < len(self.outposts) else None if e.rogue else FACTION.get(e.kind)
         if f:
             self.fs[f]["stand"] = max(-100, self.fs[f]["stand"] - 1); self.fs[RIVAL[f]]["stand"] = min(100, self.fs[RIVAL[f]]["stand"] + 1)
             if self.fs[f]["mode"] in ("ateskes", "baris", "ittifak") and reward: self.break_treaty(f)
@@ -804,7 +835,7 @@ class Sim:
         if L["ruh_emici"]:
             for k in self.cds: self.cds[k] = max(0.0, self.cds[k] - 0.35 * L["ruh_emici"])
         if L["kalkan_olum"]: self.shield = min(self.shield + 2.0 * L["kalkan_olum"], 100 * L["kalkan"] + 40 * L["kalkan_dron"] + 60)
-        self.events.append(("kill", e.kind, e.x, e.z))
+        self.events.append(("kill", e.kind, e.x, e.z, self.pid if self.acting or self.own else -1))
 
     def hurt_core(self, d):
         if self.dome_t > 0: return
@@ -905,7 +936,7 @@ class Sim:
         return c
 
     def first_day(self):   # canlı oyun: ilk yükseltmeye yetecek demir, öğrenmeye yetecek süre
-        self.day_t = 110.0; self.res["demir"] += 2
+        self.day_t = 110.0; self.res["demir"] += 2; self.gen_pets()
 
     def adapt(self):   # canlı oyun: rahat geçen gece sonrakini zorlaştırır, zor geçen kolaylaştırır
         down = self.stats["olum"] - self.ndown; t = self.threat
@@ -921,6 +952,12 @@ class Sim:
             f = FACTION.get(k); m = self.fs[f]["mode"] if f else "savas"
             return not (m in ("baris", "ittifak") and rr.random() < 0.8 or m == "ateskes" and rr.random() < 0.4)
         q = [k for k in q if keep(k)]
+        if self.adv:   # antlaşmalı taraf saldırmaz: yerine rakibi, o da dostsa başıboş birlikler gelir
+            ok = [k for k in q if FACTION.get(k) and self.fs[FACTION[k]]["mode"] == "savas"]; fr = [i for i, k in enumerate(q) if FACTION.get(k) and self.fs[FACTION[k]]["mode"] != "savas"]
+            if fr and any(st["mode"] == "savas" for st in self.fs.values()):
+                war = next(f for f, st in self.fs.items() if st["mode"] == "savas")
+                for i in fr: q[i] = rr.choice(ok or [k for k in ("asker", "zirhli", "kosucu", "golem") if FACTION[k] == war])
+            elif fr: self.events.append(("rogues",))
         for f in self.betray: q += [rr.choice([k for k, v in FACTION.items() if v == f and k not in ("ucan",)])] * 8; self.events.append(("betrayal", f))
         self.betray = []; self.merchant = None
         self.queue = q; self.nlo = 1.0; self.ndown = self.stats["olum"]
@@ -950,6 +987,7 @@ class Sim:
             t = self.threat * min(1.0, max(0.0, self.core_hp / self.core_max - 0.2) / 0.5); hpm *= 1 + HP_T * t; dps *= 1 + DPS_T * t; sp *= 1 + min(0.25, 0.08 * t)
         e = Enemy(kind, x, z, hp * hpm, hp * hpm, sp * (1 + 0.01 * n), dps * (1 + 0.05 * (n - 1)), rng, r, rew, arm)
         if kind == "kalkanci": e.shield = 80 * hpm
+        e.rogue = self.adv and kind in FACTION and self.fs[FACTION[kind]]["mode"] != "savas"
         e.age = self.rng.uniform(0, 4)
         if kind not in ("boss", "uretec", "sef", "bocek", "orumcek") and self.wave >= 4 and self.rng.random() < (min(0.16, 0.06 + 0.004 * self.wave) if self.adv else 0.06):
             e.elite = True; e.hp = e.max_hp = e.hp * 2.5; e.reward *= 3; e.speed *= 1.1
@@ -989,6 +1027,7 @@ class Sim:
         self.helpers_step(dt)
         self.enemies = [e for e in self.enemies if e.hp > 0]
         self.pet_step(dt)
+        if self.adv: self.wild_step(dt)
         self.diplo_step(dt)
         self.check_ach()
 
@@ -1025,6 +1064,25 @@ class Sim:
         elif k == "zirh_kiti": self.card_dmg += 0.1
         elif k == "onar": self.core_hp = self.core_max; self.php = max(self.php, self.pmax) if self.php > 0 else self.php
         self.events.append(("merchant", k))
+
+    def wild_step(self, dt):
+        """Yabani hayvanlar yaklaşandan kaçar, yorulunca soluklanır."""
+        ps = [(self.px, self.pz) for _ in self.team() if self.php > 0 and self.loc == "yuzey"]
+        for p in self.wild_pets:
+            if len(p) < 6: p += [0, PET_RUN, 0.0]
+            if p[5] > 0:
+                p[5] -= dt
+                if p[5] <= 0: p[4] = PET_RUN
+                continue
+            if not ps: continue
+            x, z = min(ps, key=lambda q: math.hypot(q[0] - p[0], q[1] - p[1])); dx, dz = p[0] - x, p[1] - z; d = math.hypot(dx, dz) or 1.0
+            if d > 15: p[4] = min(PET_RUN, p[4] + 0.5 * dt); continue
+            a = math.atan2(dz, dx); sp = (15.0 if p[4] > PET_RUN - 1.0 and p[3] else 10.5) * dt   # sakinleştirilince ürküp fırlar
+            for k in (0.0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2):   # kenara, göle ve üsse girmeden kaç
+                nx, nz = p[0] + sp * math.cos(a + k), p[1] + sp * math.sin(a + k); r = math.hypot(nx + 6 * math.cos(a + k), nz + 6 * math.sin(a + k))
+                if 45 < r < ARENA - 10 and min(nx, nz) > 4 and all(math.hypot(nx - q[0], nz - q[1]) > q[2] + 2 for q in POOLS): p[0], p[1] = nx, nz; break
+            p[4] -= dt
+            if p[4] <= 0: p[5] = PET_REST
 
     def pet_step(self, dt):
         if not self.pets or self.php <= 0 or self.loc != "yuzey": return
@@ -1272,7 +1330,7 @@ class Sim:
 
     def hook(self):
         self.hook_cd = 6.0; c, s = math.cos(self.yaw), math.sin(self.yaw); rng = 24.0
-        hits = [h for h in self.ray_hits(self.yaw, rng, 0.9)]
+        hits = [h for h in self.ray_hits(self.yaw, rng, 0.9) if not self.friend(h[1])]
         if hits and hits[0][1].kind not in ("boss", "tank", "golem", "uretec", "lider", "sef", "kirici", "havan", "solucan"):
             e = hits[0][1]; self.events.append(("hook", self.px, self.pz, e.x, e.z, 1)); e.x, e.z = self.px + c * 2.6, self.pz + s * 2.6; e.stun_t = max(e.stun_t, 1.0); self.own = True
             self.hurt_enemy(e, 15 * self.dmg_mult()); self.own = False; return
@@ -1315,7 +1373,7 @@ class Sim:
         if k == "dron": self.sdrone_t = 25.0; self.sd_pid = self.pid
         elif k == "lazer": self.olaser = [self.px + math.cos(self.yaw) * 18, self.pz + math.sin(self.yaw) * 18, 7.0]
         else:
-            es = [e for e in self.enemies if e.hp > 0 and not e.invisible]
+            es = [e for e in self.enemies if e.hp > 0 and not e.invisible and not self.friend(e)]
             if es:
                 b = max(es, key=lambda e: sum(math.hypot(o.x - e.x, o.z - e.z) < 9 for o in es)); x, z = b.x, b.z
             else: x, z = self.px + math.cos(self.yaw) * 25, self.pz + math.sin(self.yaw) * 25
@@ -1663,6 +1721,9 @@ class Sim:
                 if math.hypot(self.px - c[0], self.pz - c[1]) < 3.8: self.open_chest(c); return
             for p in self.wild_pets:
                 if math.hypot(self.px - p[0], self.pz - p[1]) < 4.0:
+                    if self.adv and len(p) > 5 and p[5] <= 0: self.events.append(("petrun", self.pid)); return   # yalnız soluklanırken yaklaşılır
+                    if self.adv and len(p) > 5 and p[3] < PET_TRUST - 1:   # güven kazan: hayvan ürküp yeniden kaçar
+                        p[3] += 1; p[4], p[5] = PET_RUN, 0.0; self.events.append(("petrust", self.pid, p[3], PET_TRUST, p[0], p[1])); return
                     self.wild_pets.remove(p); self.pets.append(p[2]); self.events.append(("pet", p[2])); return
             for t in self.towers:
                 if t["own"] and math.hypot(self.px - t["x"], self.pz - t["z"]) < 5.0:
@@ -1753,7 +1814,7 @@ class Sim:
         ox = self.px if ox is None else ox; oz = self.pz if oz is None else oz
         c, s = math.cos(yaw), math.sin(yaw); best = rng
         for w in self.bwalls + self.walls:
-            if w[2] <= 0: continue
+            if w[2] <= 0 or self.adv and len(w) > 4 and w[4]: continue   # kapının enerji perdesi dost mermiyi geçirir
             rx, rz = w[0] - ox, w[1] - oz
             t = rx * c + rz * s
             if t <= 0.5 or t >= best + 1.3: continue
@@ -1781,6 +1842,7 @@ class Sim:
         n = 1 + self.lv["delici"] + pierce
         self.events.append(("shot", self.px, self.pz, yaw, hits[0][0] if hits else self.ray_block(yaw, rng), pellet))
         for i, (t, e) in enumerate(hits[:n]):
+            if self.friend(e): self.hurt_enemy(e, 0); break
             d = base * (1 + 0.15 * self.lv["keskin"] * min(t / 30, 1.5))
             crit = self.rng.random() < 0.06 * self.lv["kritik"] + (0.05 * self.wup[self.weapon][3] if self.wup else 0)
             if self.adv:
@@ -1832,7 +1894,7 @@ class Sim:
     def nearest(self, x, z, rng, exclude=None):
         best, bd = None, rng
         for e in self.enemies:
-            if e.hp <= 0 or e is exclude or e.invisible: continue
+            if e.hp <= 0 or e is exclude or e.invisible or self.adv and self.friend(e): continue
             d = math.hypot(e.x - x, e.z - z)
             if d < bd: best, bd = e, d
         return best
@@ -1900,7 +1962,7 @@ class Sim:
                         self.spawn("asker", e.x + self.rng.uniform(-3, 3), e.z + self.rng.uniform(-3, 3))
                     self.events.append(("summon", e.x, e.z))
             if e.stun_t > 0: e.stun_t -= dt; continue
-            if e.trait: self.trait_step(e, dt)
+            if e.trait and not self.friend(e): self.trait_step(e, dt)
             g = self.near_guest(e.x, e.z) if self.guests else None
             if g: self.swap(g)
             self.enemy_act(e, dt, slow, tslow)
@@ -2082,7 +2144,7 @@ class Sim:
             self.bolt_cd -= dt
             if self.bolt_cd <= 0:
                 self.bolt_cd = max(3.0, 9 - self.lv["yildirim"] * 2)
-                alive = [e for e in self.enemies if e.hp > 0]
+                alive = [e for e in self.enemies if e.hp > 0 and not self.friend(e)]
                 for e in self.rng.sample(alive, min(len(alive), 1 + self.lv["yildirim"])):
                     self.events.append(("bolt", e.x, e.z))
                     self.hurt_enemy(e, 60 * self.lv["yildirim"])
@@ -2161,7 +2223,7 @@ class Sim:
         self.wx_t = getattr(self, "wx_t", 3.0) - dt
         if self.wx_t > 0: return
         self.wx_t = self.rng.uniform(1.6, 3.2) if kind == "meteor" else self.rng.uniform(1.2, 2.4)
-        tgt = [e for e in self.enemies if e.hp > 0 and not e.invisible]
+        tgt = [e for e in self.enemies if e.hp > 0 and not e.invisible and not self.friend(e)]
         if not tgt: return
         e = self.rng.choice(tgt)
         dmg = 30 + 9 * self.wave
@@ -2200,11 +2262,14 @@ class Sim:
         rd = 2.5 * (1 + 0.18 * L["robot_hasar"]) * mega * (1 + min(0.25 * L["robot_exp"], self.kills * 0.002 * L["robot_exp"]))
         ri = 1.1 / (1 + 0.12 * L["robot_hiz"] + 0.25 * L["sarj"])
         rd *= 1 + 0.3 * L["robot_savasci"]
+        od = self.order if self.order != "oto" else "savun" if self.phase == "gece" else "saldir"   # oto: gündüz akın, gece üsse dönüş
         for i, r in enumerate(self.robots):
-            if self.order == "saldir": e = self.nearest(r[0], r[1], 200)
-            elif self.order == "kaz": e = None
+            dh = math.hypot(r[0], r[1])
+            if self.order == "oto" and od == "savun" and dh > 18: r[0] -= r[0] / dh * 14 * dt; r[1] -= r[1] / dh * 14 * dt; continue
+            if od == "saldir": e = self.nearest(r[0], r[1], 200)
+            elif od == "kaz": e = None
             else: e = self.nearest(r[0], r[1], 25)
-            if e and self.order == "saldir":
+            if e and od == "saldir":
                 dd = math.hypot(e.x - r[0], e.z - r[1])
                 if dd > 9: r[0] += (e.x - r[0]) / dd * 11 * dt; r[1] += (e.z - r[1]) / dd * 11 * dt
                 r[2] -= dt
@@ -2220,8 +2285,8 @@ class Sim:
                     self.events.append(("rshot", r[0], r[1], e.x, e.z))
             else:
                 a = self.t * 0.6 + i * 2 * math.pi / max(1, len(self.robots))
-                ox, oz = (self.px, self.pz) if (self.order == "takip" and self.loc == "yuzey") else (0.0, 0.0)
-                rr = 4 if self.order == "takip" else 7
+                ox, oz = (self.px, self.pz) if (od == "takip" and self.loc == "yuzey") else (0.0, 0.0)
+                rr = 4 if od == "takip" else 7
                 r[0] += (ox + rr * math.cos(a) - r[0]) * min(1, 3 * dt); r[1] += (oz + rr * math.sin(a) - r[1]) * min(1, 3 * dt)
         for i, d in enumerate(self.drones if not self.dark() else []):
             a = self.t * 1.3 + i * 2 * math.pi / max(1, len(self.drones))
@@ -2385,7 +2450,7 @@ def snap():
          "mag": int(g.mag[g.weapon]) if g.mag else S.MAG[g.weapon], "magc": g.mag_cap(g.weapon), "rl": g.rl, "rlm": g.rlm, "jy": g.jy, "stam": max(0.0, g.stam), "run": g.running, "hcd": g.hook_cd, "hk": g.hk, "mcd": g.melee_cd,
          "orbs": [[o[0], o[1], o[2]] for o in g.orbs], "warns": [[w[0], w[1], w[2], 1 - max(0.0, w[3]) / w[4], w[6], w[7]] for w in g.warns], "sup": g.sup, "streak": g.streak, "mast": g.mast, "sdr": g.sdrone_t, "olz": g.olaser,
          "worm": [[e.x, e.z, e.stage] for e in g.enemies if e.kind == "solucan"], "sdp": g.sd_pid, "jyv": g.vy, "pid": g.pid, "rev": g.rev, "ammo": getattr(g, "ammo", 0),
-         "pl": team() if g.guests else None, "pv": {q["pid"]: priv(q) for q in g.guests} if g.guests else None, "elite": [id(e) for e in g.enemies if e.elite], "trt": {id(e): S.TRAITS.index(e.trait) for e in g.enemies if e.trait}, "tw": [[t["x"], t["z"], t["k"], 1 if t["own"] else 0, round(t["p"], 2), 1 if t["b"] else 0] for t in g.towers], "twn": g.twn, "met": g.met, "parts": g.parts, "wup": g.wup, "kcd": g.kit_cd, "pcd": g.port_cd, "tpow": g.tpow, "stun": [id(e) for e in g.enemies if e.stun_t > 0], "ev": ACC["ev"], "near_pc": g.near_computer()}
+         "pl": team() if g.guests else None, "pv": {q["pid"]: priv(q) for q in g.guests} if g.guests else None, "frd": [id(e) for e in g.enemies if g.friend(e)], "elite": [id(e) for e in g.enemies if e.elite], "trt": {id(e): S.TRAITS.index(e.trait) for e in g.enemies if e.trait}, "tw": [[t["x"], t["z"], t["k"], 1 if t["own"] else 0, round(t["p"], 2), 1 if t["b"] else 0] for t in g.towers], "twn": g.twn, "met": g.met, "parts": g.parts, "wup": g.wup, "kcd": g.kit_cd, "pcd": g.port_cd, "tpow": g.tpow, "stun": [id(e) for e in g.enemies if e.stun_t > 0], "ev": ACC["ev"], "near_pc": g.near_computer()}
     ACC["ev"] = []
     if g.phase == "gun": d["preview"] = g.preview()
     return json.dumps(d)
@@ -2798,7 +2863,7 @@ const BUILD = {
     for (const s of [1, -1]) { const c = J(T, [-.18, 1.08, s * .60]); XT(c, [[-.32, -.10], [.28, -.10], [.36, .04], [.20, .18], [-.30, .16]], .26, [.27, .035, .03], PQ, NO, null, .04); for (const q of [-1, 1]) { segm(c, [.2, .04, q * .062], [.82, .04, q * .062], .042, JNT, MQ); P(c, 'cyl', [.82, .04, q * .062], [.12, .16, .12], STEEL, Object.assign({ rot: [0, 0, Math.PI / 2] }, SQ)); P(c, 'cyl', [.905, .04, q * .062], [.06, .01, .06], NO, { emi: RED, rot: [0, 0, Math.PI / 2] }); } segm(c, [-.05, -.1, 0], [.05, -.3, -s * .1], .07, JNT, MQ); for (let i = 0; i < 3; i++) segm(T, [-.12 - i * .1, .86, s * (.52 + i * .05)], [-.35 - i * .16, 1.02 + i * .05, s * (.86 + i * .02)], .06, STEEL, SQ, .004); P(T, 'cyl', [-.58, 1.0, s * .22], [.2, .7, .2], JNT, MQ); P(T, 'cyl', [-.58, 1.36, s * .22], [.15, .03, .15], NO, { emi: ORANGE }); }
     for (const s of [-1, 1]) P(m.g, clothGeo({ r0: .3, r1: .5, h: .75, a0: s > 0 ? .6 : 3.7, a1: s > 0 ? 2.6 : 5.7, rip: 9, amp: .12, seed: 4 + s }), [0, .92, 0], [1, 1, 1], [.10, .012, .012], { rough: .95, metal: 0, tex: 'paint' }); return m; },
 };
-let _bub = null; function BUBM() { return _bub || (_bub = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: PU.uTime }, vertexShader: 'varying vec3 vN,vV,vP; void main(){ vP=position; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: `varying vec3 vN,vV,vP; uniform float uTime; float hx(vec2 p){ p.x*=1.1547; p.y+=mod(floor(p.x),2.)*.5; p=abs(fract(p)-.5); return abs(max(p.x*1.5+p.y,p.y*2.)-1.); } void main(){ float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.4); float h=smoothstep(.10,.0,hx(vec2(atan(vP.z,vP.x)*3.,vP.y*9.))); float w=.5+.5*sin(vP.y*14.-uTime*4.); gl_FragColor=vec4(vec3(.04,.65,1.)*(f*1.1+h*(.12+.22*w)),1.); }` })); }
+let _bub = null; function BUBM() { return _bub || (_bub = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: PU.uTime }, vertexShader: 'varying vec3 vN,vV,vP; void main(){ vP=position; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: `varying vec3 vN,vV,vP; uniform float uTime; float hx(vec2 p){ p.x*=1.1547; p.y+=mod(floor(p.x),2.)*.5; p=abs(fract(p)-.5); return abs(max(p.x*1.5+p.y,p.y*2.)-1.); } void main(){ float f=pow(max(0.,1.-abs(dot(normalize(vN),normalize(vV)))),2.4); float h=smoothstep(.10,.0,hx(vec2(atan(vP.z,vP.x)*3.,vP.y*9.))); float w=.5+.5*sin(vP.y*14.-uTime*4.); gl_FragColor=vec4(vec3(.04,.65,1.)*(f*1.1+h*(.12+.22*w)),1.); }` })); }
 const LUMP = {}; function lumpGeo(s) { if (LUMP[s + LOWP]) return LUMP[s + LOWP]; const g = new THREE.SphereGeometry(.5, LOWP ? 12 : 40, LOWP ? 8 : 26), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .10 * Math.sin(x * 9 + s) * Math.sin(y * 8 + s * 2) + .08 * Math.sin(z * 11 + s * 3 + x * 5) + .03 * Math.sin(x * 23 + y * 19 + z * 17); p.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals(); return LUMP[s + LOWP] = g; }
 BUILD.sef = () => { const m = scaled(humanoid({ leg: .85, torso: .78, tw: .72, bulk: 1.4, body: [.12, .10, .095], plate: [.36, .19, .045], acc: ORANGE, weapon: 'shield', swing: .35, head: 'horn', hs: 1.15 }), 1.5); P(m.T, clothGeo({ r0: .30, r1: .62, h: 1.35, a0: 1.8, a1: 4.48, rip: 8, amp: .13, seed: 6 }), [-.16, .78, 0], [1, 1, 1], [.20, .055, .015], { rough: .95, metal: 0, tex: 'paint' }); return m; };
 BUILD.lider = () => { const m = scaled(humanoid({ leg: .92, torso: .74, tw: .66, bulk: 1.25, body: [.085, .085, .11], plate: [.42, .29, .06], acc: YELLOW, weapon: 'blades', swing: .4, head: 'horn', hs: 1.1 }), 1.65); P(m.T, clothGeo({ r0: .28, r1: .70, h: 1.5, a0: 1.7, a1: 4.58, rip: 8, amp: .13, seed: 7 }), [-.12, .74, 0], [1, 1, 1], [.13, .02, .035], { rough: .95, metal: 0, tex: 'paint' }); P(m.T, latheG([[.28, -.015], [.31, 0], [.28, .015]], 40), [-.22, .98, 0], [1, 1, 1], NO, { emi: YELLOW, rot: [0, 0, 1.35] }); return m; };
@@ -3016,20 +3081,20 @@ void main(){ vec3 d=normalize(dirW); if(cave==1){ gl_FragColor=vec4(fogCol,1.); 
   { // dev gezegen + halkaları
     vec3 P=normalize(vec3(.42,.40,.82)); float a=.165; float c=dot(d,P); if(c>.6){ vec3 px=normalize(cross(vec3(0.,1.,0.),P)), py=cross(P,px); vec2 q=vec2(dot(d,px),dot(d,py))/c/a; float r=length(q); vec3 ax=normalize(px*.42+py*.86-P*.30); vec3 LS=normalize(mix(moonDir,sunDir,step(.3,day))*1.+(-P)*.25);
       vec3 pc=vec3(0.); float al=0.; vec3 q3=q.x*px+q.y*py;
-      if(r<1.){ vec3 n=normalize(q3-P*sqrt(1.-r*r)); float lat=dot(n,ax); float wob=texture2D(uNoise,vec2(atan(dot(n,px),-dot(n,P))*.12+time*.0006,lat*.5)).r; float bd=texture2D(uNoise,vec2(.37,lat*.42+wob*.07)).r; bd=mix(bd,texture2D(uNoise,vec2(.1,lat*1.7+wob*.1)).g,.35); vec3 alb=mix(planA,planB,smoothstep(.25,.75,bd)); float l=max(dot(n,LS),0.); float rim=pow(r,5.); pc=alb*(l*1.15+.012)+planB*rim*l*.5; al=smoothstep(1.,.985,r); pc*=al; }
+      if(r<1.){ vec3 n=normalize(q3-P*sqrt(1.-r*r)); float lat=dot(n,ax); float wob=texture2D(uNoise,vec2(atan(dot(n,px),-dot(n,P))*.12+time*.0006,lat*.5)).r; float bd=texture2D(uNoise,vec2(.37,lat*.42+wob*.07)).r; bd=mix(bd,texture2D(uNoise,vec2(.1,lat*1.7+wob*.1)).g,.35); vec3 alb=mix(planA,planB,smoothstep(.25,.75,bd)); float l=max(dot(n,LS),0.); float rim=pow(r,5.); pc=alb*(l*1.15+.012)+planB*rim*l*.5+alb*vec3(.10,.15,.26)*(1.-day)*(.6+rim); al=smoothstep(1.,.985,r); pc*=al; }
       float wv=-dot(q3,ax)/dot(P,ax); vec3 rp=q3+wv*P; float rr=length(rp); if(rr>1.32&&rr<2.35&&(r>=1.||wv<0.)){ float rb=texture2D(uNoise,vec2(rr*.55,.5)).r*.7+texture2D(uNoise,vec2(rr*2.3,.2)).g*.5; float ra=smoothstep(1.32,1.42,rr)*smoothstep(2.35,2.2,rr)*clamp(rb*1.3-.15,0.,.9)*(1.-.8*smoothstep(.015,0.,abs(rr-1.93))); vec3 sh=rp-LS*dot(rp,LS); float shd=dot(rp,LS)<0.?smoothstep(.9,1.05,length(sh)):1.; vec3 rc=mix(planB,vec3(.8,.78,.74),.5)*.75*shd; pc=mix(pc,rc,ra); al=max(al,ra); }
       space=mix(space,pc*(.55+.75*day)*(1.-.35*ngt),al); }
     vec3 P2=normalize(vec3(.86,.62,.12)); float c2=dot(d,P2); if(c2>.997){ vec3 px=normalize(cross(vec3(0.,1.,0.),P2)), py=cross(P2,px); vec2 q=vec2(dot(d,px),dot(d,py))/c2/.034; float r=length(q); if(r<1.){ vec3 n=normalize(q.x*px+q.y*py-P2*sqrt(1.-r*r)); float cr=texture2D(uNoise,n.xy*.35).b*.6+texture2D(uNoise,n.xy*.6).r*.6; space=mix(space,vec3(.75,.72,.7)*cr*(max(dot(n,normalize(moonDir*.4+sunDir)),0.)+.02)*1.1,smoothstep(1.,.93,r)); } } }
   col += space*Tv*(envM>.5?.3:1.)*mix(1.,.55,day);
   float sd=max(dot(d,sunDir),0.); if(envM<.5) col += sunCol*(smoothstep(.99955,.99985,sd)*60.+pow(sd,1400.)*5.+pow(sd,180.)*.35)*day;
   if(d.y>.012){ int NS=envM>.5?5:cloudQ; float fn=float(NS), h0=.5/fn, iv=1./(d.y+.05), T=1., mu=dot(d,sunDir), sl=min(iv,5.)*3.4/fn; vec2 wd=clw, ls=sunDir.xz/(max(sunDir.y,.10)+.12)*.16; vec3 acc=vec3(0.); float zA=0., zW=0., kv=.52*min(iv,1.8), st=1./fn; gL=envM>.5?2.:log2(max(.0001,.0013*pow(iv,1.5)*256.));
-    vec3 LC=mix(sunCol*day,vec3(.050,.066,.105),step(day,.08)), amb=mix(nightTop*2.2,vec3(0.),smoothstep(0.,.5,day))+(sc0*.50+vec3(dot(sc0,vec3(.33)))*.62)*day; float ph=.66+.75*pow(max(mu,0.),4.)+2.8*pow(max(mu,0.),32.);
+    vec3 LC=mix(sunCol*day,vec3(.050,.066,.105),step(day,.08)), amb=mix(nightTop*2.2,vec3(0.),smoothstep(0.,.5,day))+(sc0*.50+vec3(dot(sc0,vec3(.33)))*.62)*smoothstep(0.,.45,day); float ph=.66+.75*pow(max(mu,0.),4.)+2.8*pow(max(mu,0.),32.);
     for(int i=0;i<20;i++){ if(i>=NS||T<.03) break; float h=h0; h0+=st; if(h>1.) break; vec2 p=d.xz*(iv+kv*h)+wd; float D=cdn(p,h);
      if(D>.012&&T>.999){ float lo=max(h-st,0.), hi=h; for(int k=0;k<5;k++){ float m=(lo+hi)*.5; if(cdn(d.xz*(iv+kv*m)+wd,m)>.012) hi=m; else lo=m; } h=hi+.008; st*=.6; h0=h+st; p=d.xz*(iv+kv*h)+wd; D=cdn(p,h); }   // ilk yüzeyi tam bul: katman izi kalmaz
      if(D>.004){ float a2=cdn(p+ls*.45,h+.12), rel=clamp(.62+(D-a2)*1.1,.22,1.5), cv=cov(p); a2+=cdn(p+ls*1.2,h+.27)*1.3; if(envM<.5) a2+=cov(p+ls*2.6)*.42*smoothstep(1.,.2,h); float be=max(exp(-a2*1.9),.70*exp(-a2*.30)), pw=1.-.50*exp(-D*4.5); vec3 c=LC*be*pw*ph*(.30+.16*h)*rel*1.35+amb*(.80+.80*h)*(.76+.24*pw)*mix(1.24,.98,cv*cv); float a=1.-exp(-D*sl*(T>.999||st*fn<.9?1.7:2.6)); acc+=T*a*c; T*=1.-a; zA+=a*iv; zW+=a; } }
-    float al=(1.-T)*smoothstep(.012,.10,d.y); if(al>.002){ vec3 cc=acc/max(1.-T,.001); cc=mix(cc,col,1.-exp(-.018*iv*iv)); col=mix(col,cc,al); } }
+    float al=(1.-T)*smoothstep(.012,.10,d.y); if(al>.002){ vec3 cc=max(acc/max(1.-T,.001),col*.8); cc=mix(cc,col,1.-exp(-.018*iv*iv)); col=mix(col,cc,al); } }
   col=mix(col,fogCol,1.-smoothstep(-.01,.055,d.y)); if(envM>.5) col=mix(col,uGnd,smoothstep(.02,-.12,d.y));
-  gl_FragColor=vec4(max(col,vec3(0.)),1.); }`;
+  if(!(col.r+col.g+col.b<1e4)) col=fogCol; gl_FragColor=vec4(max(col,vec3(0.)),1.); }`;
 const V = (a) => ({ value: new THREE.Vector3(...a) });
 const SKYU = { sunDir: V([0, 1, 0]), moonDir: V([0, 1, 0]), ray: V([1, 1, 1]), fogCol: V([0, 0, 0]), sunCol: V([1, 1, 1]), nightTop: V([.01, .016, .04]), uGnd: V([.1, .1, .1]), planA: V([.52, .34, .22]), planB: V([.85, .72, .55]), E: { value: 17 }, day: { value: 1 }, time: { value: 0 }, cloud: { value: .5 }, clw: { value: new THREE.Vector2() }, cloudQ: { value: 12 }, cave: { value: 0 }, uNoise: PU.uNoise };
 const mkSky = (env) => new THREE.ShaderMaterial({ vertexShader: SKYVS, fragmentShader: SKYFS, side: THREE.BackSide, depthWrite: false, depthTest: !env, fog: false, uniforms: Object.assign({}, SKYU, { envM: { value: env } }) });
@@ -3070,7 +3135,7 @@ function applyEnv(env, eye, t, ctr) {
   u.fogCol.value.set(...fog); scene.fog.color.setRGB(fog[0], fog[1], fog[2]); scene.fog.density = den; PU.uSunW.value.set(...env.sunDir); PU.uDet.value = [0.01, 15, 24, 32][quality];
   PU.uWet.value += ((env.wx === 'yagmur' ? 1 : 0) - PU.uWet.value) * .02; PU.uSnow.value += ((env.wx === 'kar' ? 1 : 0) - PU.uSnow.value) * .01; PU.uWind.value = env.wx === 'kum' ? 2.4 : env.wx ? 1.5 : 1;
   sky.position.set(0, 0, 0); hemi.intensity = env.cave ? .95 : .12 + .85 * (1 - env.day); hemi.color.setRGB(...(env.cave ? [.5, .45, .42] : [.45, .6, 1])); hemi.groundColor.setRGB(...(env.cave ? [.35, .28, .22] : [.2, .18, .16]));
-  if (env.cave) sun.intensity = 0; renderer.shadowMap.autoUpdate = false; { const n = quality > 2 ? 1 : quality > 1 ? 2 : 3; if (!env.cave && ((applyEnv.k = (applyEnv.k || 0) + 1) % n === 0 || window.__shot || window.__skip)) renderer.shadowMap.needsUpdate = true; }   // gölge haritası her 2-3 karede bir
+  if (env.cave) sun.intensity = 0; renderer.shadowMap.autoUpdate = false; { const n = quality > 1 ? 2 : 3; if (!env.cave && ((applyEnv.k = (applyEnv.k || 0) + 1) % n === 0 || window.__shot || window.__skip)) renderer.shadowMap.needsUpdate = true; }   // gölge haritası her 2-3 karede bir
   if (!env.cave) { sun.color.setRGB(...env.lcol); sun.intensity = env.sunI; PU.uSunC.value.set(...env.lcol).multiplyScalar(env.sunI);
     const sn = (v) => Math.round(v / .5) * .5, cx = sn(ctr[0]), cz = sn(ctr[1]); sun.target.position.set(cx, 0, cz); _sunP.set(...env.sunDir); if (_sunP.y < .16) { _sunP.y = .16; _sunP.normalize(); } sun.position.set(cx + _sunP.x * 130, _sunP.y * 130, cz + _sunP.z * 130); }
   if (!window.__t1) updateIBL(env, t); precip(env, eye, t);
@@ -3243,18 +3308,19 @@ void lef(vec2 p,float s,float dn,vec2 sd,float px,inout vec4 lf,inout vec2 n,ino
   vec2 l2=(m*(e-sd*.07))/r; sh=max(sh,smoothstep(.10,-.10,LFD(l2))*step(abs(l2.x),1.1)); float a=smoothstep(aa*.5,-aa*.5,LFD(l))*step(abs(l.x),1.); if(a<.01) continue; vec3 co=mix(mix(vec3(.17,.085,.035),vec3(.36,.15,.04),k.z),mix(vec3(.33,.23,.07),vec3(.13,.13,.04),step(.5,k.z)),step(.62,k.w)); co*=mix(.62,1.,smoothstep(.0,.05+aa*.3,abs(l.y)))*(.75+.5*k.y); lf=mix(lf,vec4(co,1.),a); n=mix(n,(vec2(0.,l.y*1.5)*m)+(k.xy-.5)*.7,a); } }
 `;
 function terrainMat() {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); m.customProgramCacheKey = () => 'terr4';
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }); m.customProgramCacheKey = () => 'terr5';
   m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uTA: PU.uTA, uTN: PU.uTN, uNoise: PU.uNoise, uHM: PU.uHM, uGT: PU.uGT, uGP: PU.uGP, uVeg: PU.uVeg, uWet: PU.uWet, uSnow: PU.uSnow, uDet: PU.uDet, uSunW: PU.uSunW }, CLU);
     sh.vertexShader = 'varying vec3 vW; varying vec3 vN0;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position; vN0 = normal;');
     sh.fragmentShader = TERR_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `
  vec3 n0=normalize(vN0); vec2 P=vW.xz; vec4 hm=hmap(P); float inM=step(max(abs(P.x-${f1(HMO)}),abs(P.y-${f1(HMO)})),149.); hm.gb=mix(vec2(.50,.16),hm.gb,inM); hm.a=mix(-5.,hm.a,inM);
  float z1=texture2D(uNoise,P*.0061).r, z2=texture2D(uNoise,P*.047).g, z3=texture2D(uNoise,P*.27).a, z4=texture2D(uNoise,P*.018+.4).r; float sl=1.-n0.y;
+ float mt=smoothstep(208.,250.,length(P))+1.-smoothstep(-32.,-19.,P.x+(z2-.5)*12.)+1.-smoothstep(-32.,-19.,P.y+(z2-.5)*12.); mt=min(mt,1.); bool hil=mt>.99, frh=hil&&distance(vW,cameraPosition)>160.;   // sınır tepeleri: altta kalan zemin katmanları hiç örneklenmez
  float wr=smoothstep(.17,.30,sl+(z2-.5)*.14+(z3-.5)*.05), wg=smoothstep(.27,.53,hm.g+(z2-.5)*.75+(z3-.5)*.45)*(1.-wr), z6=texture2D(uNoise,P*.071+.15).g, wk=smoothstep(.40,.62,hm.b+(z2-.5)*.45+(z3-.5)*.5)*mix(.25,1.,smoothstep(.38,.60,z6+(z3-.5)*.3));
- PS s0=lay(P,${f1(LAY.soil)},.30,z4); vec3 lum=vec3(.2126,.7152,.0722); vec3 tc=s0.c; vec2 tn=s0.n*1.15; float tr=s0.r*1.25; tc*=mix(vec3(1.),uGP,smoothstep(.45,.75,z1)); tc*=uGT;
- if(wk>.01){ PS k=lay(P,${f1(LAY.gravel)},.42,z4+.3); float h=smoothstep(.0,.6,wk*1.4-(1.-dot(k.c,lum)*9.)*.35); vec3 kg=mix(vec3(dot(k.c,lum)),k.c,.72); tc=mix(tc,kg*1.62*mix(vec3(1.),uGT,.6),h); tn=mix(tn,k.n*1.2,h); tr=mix(tr,k.r,h); }
- if(wg>.01){ PS g=lay(P,${f1(LAY.grass)},.33,z4+.6); float h=smoothstep(.0,.55,wg*1.45-(1.-dot(g.c,lum)*5.)*.4); vec3 gc=g.c*vec3(.62,.80,.42)*uVeg*mix(.7,1.25,z1); tc=mix(tc,gc,h); tn=mix(tn,g.n*.9,h); tr=mix(tr,.95,h); }
+ PS s0=PS(${v3(TEXSRC[LAY.soil].m)},vec2(0.),.7); if(!frh) s0=lay(P,${f1(LAY.soil)},.30,z4); vec3 lum=vec3(.2126,.7152,.0722); vec3 tc=s0.c; vec2 tn=s0.n*1.15; float tr=s0.r*1.25; tc*=mix(vec3(1.),uGP,smoothstep(.45,.75,z1)); tc*=uGT;
+ if(wk>.01&&!hil){ PS k=lay(P,${f1(LAY.gravel)},.42,z4+.3); float h=smoothstep(.0,.6,wk*1.4-(1.-dot(k.c,lum)*9.)*.35); vec3 kg=mix(vec3(dot(k.c,lum)),k.c,.72); tc=mix(tc,kg*1.62*mix(vec3(1.),uGT,.6),h); tn=mix(tn,k.n*1.2,h); tr=mix(tr,k.r,h); }
+ if(wg>.01&&!frh){ PS g=lay(P,${f1(LAY.grass)},.33,z4+.6); float h=smoothstep(.0,.55,wg*1.45-(1.-dot(g.c,lum)*5.)*.4); vec3 gc=g.c*vec3(.62,.80,.42)*uVeg*mix(.7,1.25,z1); tc=mix(tc,gc,h); tn=mix(tn,g.n*.9,h); tr=mix(tr,.95,h); }
  vec3 td=vec3(tn.x,0.,tn.y);
- if(wr>.01){ PB r1=triS(vW,n0,${f1(LAY.rock)},.17,5.); PB r2=triS(vW,n0,${f1(LAY.rock)},.031,5.); vec3 rc=mix(r1.c,r2.c,.45)*vec3(.62,.72,.86)*mix(.75,1.3,z2)*mix(vec3(1.),uGT,.55); float band=texture2D(uNoise,vec2(vW.y*.035+z2*.12,.3)).r; rc*=mix(.72,1.22,band); tc=mix(tc,rc,wr); td=mix(td,r1.d*1.1+r2.d*1.0,wr); tr=mix(tr,.86,wr); }
+ if(wr>.01&&!hil){ PB r1=triS(vW,n0,${f1(LAY.rock)},.17,5.); PB r2=triS(vW,n0,${f1(LAY.rock)},.031,5.); vec3 rc=mix(r1.c,r2.c,.45)*vec3(.62,.72,.86)*mix(.75,1.3,z2)*mix(vec3(1.),uGT,.55); float band=texture2D(uNoise,vec2(vW.y*.035+z2*.12,.3)).r; rc*=mix(.72,1.22,band); tc=mix(tc,rc,wr); td=mix(td,r1.d*1.1+r2.d*1.0,wr); tr=mix(tr,.86,wr); }
  tc*=mix(.78,1.18,z1)*mix(.9,1.1,z3);
  float cd=length(vW-cameraPosition), nr=(1.-smoothstep(uDet*.55,uDet,cd))*inM*(1.-wr)*(1.-smoothstep(-.5,.2,hm.a)); vec2 gdx=dFdx(P), gdy=dFdy(P); float px=max(length(gdx),length(gdy));
  float z5=texture2D(uNoise,P*.113+.7).b, ms=smoothstep(.41,.64,z5*.62+z2*.38+(hm.g-.5)*.22+(z3-.5)*.22)*smoothstep(.75,.15,wk)*(1.-wr)*inM; if(ms>.01){ vec3 mc=mix(vec3(.050,.082,.018),vec3(.135,.185,.040),z3)*uVeg*(.62+dot(tc,lum)*3.2); tc=mix(tc,mc,ms*.82); tn=mix(tn,tn*.55,ms); td=mix(td,vec3(tn.x,0.,tn.y),1.-wr); tr=mix(tr,.97,ms); }
@@ -3263,7 +3329,7 @@ function terrainMat() {
   if(g.sh>.01){ tc*=1.-g.sh*(1.-g.a)*.74*nr; }
   if(g.a>.01){ vec3 rk=textureGrad(uTA,vec3(P*.83+g.id.xy*7.,${f1(LAY.rock)}),gdx*.83,gdy*.83).rgb; vec4 rn=textureGrad(uTN,vec3(P*.83+g.id.xy*7.,${f1(LAY.rock)}),gdx*.83,gdy*.83); vec3 sc=mix(vec3(dot(rk,lum)),rk,.30)*mix(vec3(1.05,.98,.90),vec3(.88,.96,1.06),g.id.z)*mix(.50,1.25,g.id.x)*mix(.34,1.14,g.h)*mix(vec3(1.),uGT,.22); float mo=smoothstep(.58,.80,z3*.55+g.id.y*.5+hm.g*.14-.06)*g.h; sc=mix(sc,vec3(.085,.125,.03)*uVeg*(.6+z3*.8),mo*.7); float A=g.a*nr; tc=mix(tc,sc,A); td=mix(td,vec3(g.n.x+(rn.x-.5)*1.3,0.,g.n.y+(rn.y-.5)*1.3),A); tr=mix(tr,mix(.68,.95,mo),A); }
   float ld=smoothstep(.34,.60,hm.g*.75+z4*.35+(z2-.5)*.5)*.62; if(ld>.02&&cd<uDet*.72){ vec4 lf=vec4(0.); vec2 ln=vec2(0.); float ls=0.; lef(P,3.3,ld,sd,px,lf,ln,ls); lef(P+3.7,4.9,ld*.85,sd,px,lf,ln,ls); float A=lf.a*nr*(1.-smoothstep(uDet*.4,uDet*.72,cd)); tc*=1.-ls*(1.-lf.a)*.45*nr; tc=mix(tc,lf.rgb*mix(vec3(1.),uVeg,.35),A); td=mix(td,vec3(ln.x,0.,ln.y),A); tr=mix(tr,.72,A); } }
- float al_=0.; float mt=smoothstep(208.,250.,length(P))+1.-smoothstep(-32.,-19.,P.x+(z2-.5)*12.)+1.-smoothstep(-32.,-19.,P.y+(z2-.5)*12.); mt=min(mt,1.); if(mt>.01){ float al=smoothstep(14.,46.,vW.y+(z2-.5)*30.); al_=al*mt; vec2 e=vec2(.006,0.), m1=P*.017, m2=P*.071+.3; vec2 g1=vec2(texture2D(uNoise,m1+e.xy).r-texture2D(uNoise,m1-e.xy).r,texture2D(uNoise,m1+e.yx).r-texture2D(uNoise,m1-e.yx).r), g2=vec2(texture2D(uNoise,m2+e.xy).r-texture2D(uNoise,m2-e.xy).r,texture2D(uNoise,m2+e.yx).r-texture2D(uNoise,m2-e.yx).r);
+ float al_=0.; if(mt>.01){ float al=smoothstep(14.,46.,vW.y+(z2-.5)*30.); al_=al*mt; vec2 e=vec2(.006,0.), m1=P*.017, m2=P*.071+.3; vec2 g1=vec2(texture2D(uNoise,m1+e.xy).r-texture2D(uNoise,m1-e.xy).r,texture2D(uNoise,m1+e.yx).r-texture2D(uNoise,m1-e.yx).r), g2=vec2(texture2D(uNoise,m2+e.xy).r-texture2D(uNoise,m2-e.xy).r,texture2D(uNoise,m2+e.yx).r-texture2D(uNoise,m2-e.yx).r);
   float gl=texture2D(uNoise,vec2(dot(P,vec2(.7,.7))*.022+z2*.1,vW.y*.0045)).r, st=texture2D(uNoise,vec2(vW.y*.052+z2*.25+z4*.3,.7)).r; vec3 rk=mix(vec3(.105,.098,.092),vec3(.235,.215,.195),smoothstep(.25,.75,st))*mix(vec3(1.),uGT,.5)*mix(.55,1.2,smoothstep(.3,.62,gl)); float kr=mt*max(al,smoothstep(.10,.26,sl))*.85; tc=mix(tc,rk,kr); td.xz-=(g1*5.5+g2*4.2)*mt*(.12+.88*al); tr=mix(tr,.92,kr);
   float vg=mt*(1.-smoothstep(30.,58.,vW.y+(z2-.5)*34.))*(1.-smoothstep(.24,.44,sl+(z3-.5)*.16+(gl-.5)*.12)); if(vg>.01){ float fo=smoothstep(.45,.55,texture2D(uNoise,P*.0105+.2).r*.68+z2*.32); vec2 c1=P*.115, e2=vec2(.012,0.); float k0=texture2D(uNoise,c1).b, k1=texture2D(uNoise,P*.31+.37).a; vec2 gc=vec2(texture2D(uNoise,c1+e2.xy).b-texture2D(uNoise,c1-e2.xy).b,texture2D(uNoise,c1+e2.yx).b-texture2D(uNoise,c1-e2.yx).b);
    vec3 me=mix(vec3(.085,.112,.030),vec3(.165,.160,.062),smoothstep(.3,.7,z1*.6+z3*.4))*uVeg*(.72+.56*z4), fr=mix(vec3(.012,.026,.008),vec3(.046,.082,.022),smoothstep(.30,.72,k0*.6+k1*.4))*uVeg; float fa=smoothstep(45.,130.,cd); vec3 vc=mix(me,fr,fo*mix(.35,1.,fa)); tc=mix(tc,vc,vg*.94); td.xz=mix(td.xz,-gc*mix(.5,3.6,fo*fa),vg*.85); tr=mix(tr,.96,vg); }
@@ -3288,7 +3354,7 @@ function buildTerrain() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
   const mat = terrainMat(), CH = 55, gr = dyn.ground = new THREE.Group(); surface.add(gr);
   for (let cj = 0; cj < N; cj += CH) for (let ci = 0; ci < N; ci += CH) { const ix = new Uint32Array(CH * CH * 6), bx = new THREE.Box3(), v = new THREE.Vector3(); let k = 0; for (let j = cj; j < cj + CH; j++) { ix.set(idx.subarray((j * N + ci) * 6, (j * N + ci + CH) * 6), k); k += CH * 6; } for (let j = cj; j <= cj + CH; j++) for (let i = ci; i <= ci + CH; i++) bx.expandByPoint(v.fromArray(pos, (j * (N + 1) + i) * 3));
-    const q = new THREE.BufferGeometry(); q.setAttribute('position', g.attributes.position); q.setAttribute('normal', g.attributes.normal); q.setIndex(new THREE.BufferAttribute(ix, 1)); q.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); q.boundingSphere.radius += 1.5; const m = new THREE.Mesh(q, mat); m.receiveShadow = true; gr.add(m); }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', g.attributes.position); q.setAttribute('normal', g.attributes.normal); q.setIndex(new THREE.BufferAttribute(ix, 1)); q.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); q.boundingSphere.radius += 1.5; const m = new THREE.Mesh(q, mat); m.receiveShadow = true; m.renderOrder = .5; gr.add(m); }
 }
 
 // ---- uzamsal hücrelere bölünmüş örnekleme (görünmeyen hücre çizilmez)
@@ -3297,10 +3363,12 @@ function scatter(geo, material, list, o = {}) {   // list: [x,y,z, sx,sy,sz, rx,
   const cells = new Map(), CS = o.cell || 58; for (const e of list) { const k = Math.floor(e[0] / CS) + ',' + Math.floor(e[2] / CS); (cells.get(k) || cells.set(k, []).get(k)).push(e); }
   const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
   for (const L of cells.values()) { const im = new THREE.InstancedMesh(geo, material, L.length); L.forEach((e, i) => { M4.compose(p.set(e[0], e[1], e[2]), q.setFromEuler(eu.set(e[6], e[7], e[8])), s.set(e[3], e[4], e[5])); im.setMatrixAt(i, M4); if (e.length > 9) im.setColorAt(i, c.setRGB(e[9], e[10], e[11])); });
-    im.computeBoundingSphere(); im.castShadow = !!o.cast; im.receiveShadow = o.recv !== false; im.userData.far = o.far || 0; if (o.lo) { im.userData.gl = [geo, o.lo]; if (o.xlo) im.userData.gl.push(o.xlo); im.userData.nk = o.nk || 1; } surface.add(im); if (o.far || o.lo) SCAT.push(im); } }
+    im.computeBoundingSphere(); im.castShadow = !!o.cast; im.receiveShadow = o.recv !== false; im.userData.far = o.far || 0; if (o.lo) { im.userData.gl = [geo, o.lo]; if (o.xlo) im.userData.gl.push(o.xlo); im.userData.nk = o.nk || 1; } surface.add(im); SCAT.push(im); } }
+// önden arkaya çizim: aynı malzemede yakın hücre önce (arkada kalan piksel boşuna boyanmaz); zemin en son
+const drawSort = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || (a.object.userData.sd ?? a.z) - (b.object.userData.sd ?? b.z) || a.id - b.id; renderer.setOpaqueSort(drawSort);
 // gölge haritası çizilirken oyuncunun hücresi dışındaki bitki ve kayalar hafif modelle çizilir (ana görüntü değişmez)
 { const r0 = renderer.shadowMap.render, sw = []; renderer.shadowMap.render = function (...a) { if (renderer.shadowMap.needsUpdate || renderer.shadowMap.autoUpdate) for (const m of SCAT) { const u = m.userData; if (m.castShadow && u.gl && !u.i && u.d > 1) { sw.push(m); m.geometry = u.gl[1]; } } r0.apply(this, a); for (const m of sw) m.geometry = m.userData.gl[0]; sw.length = 0; }; }
-function cullScatter(eye) { if (window.__nof) { for (const m of SCAT) m.visible = false; dyn.grass.visible = dyn.grassS.visible = false; return; } const nr = [14, 22, 34, 60][quality]; for (const m of SCAT) { const b = m.boundingSphere, u = m.userData, d = Math.hypot(b.center.x - eye.x, b.center.z - eye.z) - b.radius; if (u.far) m.visible = d < u.far * (quality >= 2 ? 1 : .6); if (u.gl) { u.d = d; const n = nr * u.nk, i = u.i || 0, k = d > n + (i > 0 ? -2 : 2) ? u.gl[2] && d > n * 2.4 + (i > 1 ? -3 : 3) ? 2 : 1 : 0; if (k !== i) { u.i = k; m.geometry = u.gl[k]; } } } }
+function cullScatter(eye) { if (window.__nof) { for (const m of SCAT) m.visible = false; dyn.grass.visible = dyn.grassS.visible = false; return; } const nr = [14, 22, 34, 60][quality]; for (const m of SCAT) { const b = m.boundingSphere, u = m.userData, d = Math.hypot(b.center.x - eye.x, b.center.z - eye.z) - b.radius; u.sd = d; if (u.far) m.visible = d < u.far * (quality >= 2 ? 1 : .6); if (u.gl) { u.d = d; const n = nr * u.nk, i = u.i || 0, k = d > n + (i > 0 ? -2 : 2) ? u.gl[2] && d > n * 2.4 + (i > 1 ? -3 : 3) ? 2 : 1 : 0; if (k !== i) { u.i = k; m.geometry = u.gl[k]; } } } }
 
 const surfOK = (x, z, m = 3) => inBase(x, z) > m && x > -15 && z > -15 && x * x + z * z < 205 * 205 && !(x < -2 && z < 8 && z > -8);
 const poolD = (x, z) => { let d = 9; for (const [px, pz, R] of POOLS) d = Math.min(d, Math.hypot(x - px, z - pz) / R); return d; };
@@ -3378,13 +3446,13 @@ function crystalMat() { const m = new THREE.MeshPhysicalMaterial({ color: 0xffff
   cw=instanceMatrix*cw;
  #endif
  vCW=(modelMatrix*cw).xyz; }`); sh.fragmentShader = 'varying vec3 vCL; varying vec3 vCW; uniform sampler2D uNoise; uniform float uNight;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
- { vec3 cc=diffuseColor.rgb, V=normalize(vCW-cameraPosition), Nw=inverseTransformDirection(normal,viewMatrix); vec3 cq=vCL*vec3(5.,2.2,5.)+V*1.1; vec3 ci=floor(cq+.35*sin(cq.yzx*1.7)); vec3 jn=fract(sin(vec3(dot(ci,vec3(12.9,78.2,37.7)),dot(ci,vec3(39.3,11.1,83.1)),dot(ci,vec3(73.1,52.2,9.7))))*43758.5)-.5; float nv=saturate(-dot(V,Nw)), fr=pow(1.-nv,3.); vec3 Rr=refract(V,Nw,1./1.42), Rb=refract(V,Nw,1./1.62), Rg=refract(V,Nw,1./1.52); Rr=reflect(Rr,normalize(vec3(-Nw.x,.35,-Nw.z))); Rb=reflect(Rb,normalize(vec3(-Nw.x,.35,-Nw.z))); Rg=reflect(Rg,normalize(vec3(-Nw.x,.35,-Nw.z))); Rr=normalize(Rr+jn*.55); Rg=normalize(Rg+jn*.55); Rb=normalize(Rb+jn*.55);
+ { vec3 cc=diffuseColor.rgb, V=normalize(vCW-cameraPosition), Nw=inverseTransformDirection(normal,viewMatrix); vec3 cq=vCL*vec3(5.,2.2,5.)+V*1.1; vec3 ci=floor(cq+.35*sin(cq.yzx*1.7)); vec3 jn=fract(sin(vec3(dot(ci,vec3(12.9,78.2,37.7)),dot(ci,vec3(39.3,11.1,83.1)),dot(ci,vec3(73.1,52.2,9.7))))*43758.5)-.5; float nv=saturate(-dot(V,Nw)), fr=pow(max(0.,1.-nv),3.); vec3 Rr=refract(V,Nw,1./1.42), Rb=refract(V,Nw,1./1.62), Rg=refract(V,Nw,1./1.52); Rr=reflect(Rr,normalize(vec3(-Nw.x,.35,-Nw.z))); Rb=reflect(Rb,normalize(vec3(-Nw.x,.35,-Nw.z))); Rg=reflect(Rg,normalize(vec3(-Nw.x,.35,-Nw.z))); Rr=normalize(Rr+jn*.55); Rg=normalize(Rg+jn*.55); Rb=normalize(Rb+jn*.55);
  vec3 rf=vec3(.1);
  #ifdef ENVMAP_TYPE_CUBE_UV
   rf=vec3(textureCubeUV(envMap,Rr,.12).r,textureCubeUV(envMap,Rg,.12).g,textureCubeUV(envMap,Rb,.12).b);
  #endif
  rf*=.16+1.75*smoothstep(-.35,.75,Rg.y+.55*jn.x+.25*jn.z); float th=.55+2.3*nv*nv+.5*abs(jn.y); vec3 ab=pow(max(cc,vec3(.03)),vec3(th*.48)); rf=mix(rf,rf*rf*2.2/(dot(rf,vec3(.33))+.25),.6); rf+=vec3(pow(saturate(dot(Rg,normalize(vec3(.35,.8,.3)))),24.))*4.5*(.35+rf); float cr=0., cl=0.; vec3 dl=V*.10/max(nv,.25); for(int i=1;i<4;i++){ vec3 q=vCL+dl*float(i); float a=texture2D(uNoise,q.xy*.55+q.z*.4+float(i)*.27).r, b=texture2D(uNoise,q.zy*.9-q.x*.5+float(i)*.41).g; cr+=smoothstep(.035,.0,abs(a-.5))*(.7-.17*float(i)); cl+=smoothstep(.45,.85,b)*.33; }
- float base=smoothstep(1.3,-.1,vCL.y); vec3 lit=rf*envMapIntensity*ab*(.95+.7*cr)*(1.-.35*cl); lit+=cc*envMapIntensity*.22*pow(1.-nv,2.); totalEmissiveRadiance+=lit*(1.-fr*.7)+cc*uNight*(.05+.95*base*base*(.35+cl+.8*max(jn.x,0.))+.55*cr*(.25+base)+.18*fr); diffuseColor.rgb=mix(cc,vec3(.8),cl*.35)*(.05+.10*cl); }`); }; return m; }
+ float base=smoothstep(1.3,-.1,vCL.y); vec3 lit=rf*envMapIntensity*ab*(.95+.7*cr)*(1.-.35*cl); lit+=cc*envMapIntensity*.22*pow(max(0.,1.-nv),2.); totalEmissiveRadiance+=lit*(1.-fr*.7)+cc*uNight*(.05+.95*base*base*(.35+cl+.8*max(jn.x,0.))+.55*cr*(.25+base)+.18*fr); diffuseColor.rgb=mix(cc,vec3(.8),cl*.35)*(.05+.10*cl); }`); }; return m; }
 // ---- çim: kamera çevresinde sarmalanan GPU öbekleri
 // yakın kutu: 7 yapraklı öbek; dışı: 3 geniş yapraklı hafif öbek. Kutu kenarında biri kısalırken öteki uzar.
 function buildGrass() { const NC = { value: new THREE.Vector2() }, NS = { value: 34 }; dyn.grassNC = NC; dyn.grassNS = NS; dyn.grass = new THREE.Group(); surface.add(dyn.grass); for (const far of [0, 1]) grassLayer(far, NC, NS); }
@@ -3403,7 +3471,7 @@ function grassLayer(far, NC, NS) { const g = new THREE.InstancedBufferGeometry()
  #endif`).replace('#include <begin_vertex>', 'vec3 transformed=vec3(gp.x+gq.x,hm.r+gq.y-.02,gp.y+gq.z); vGW=gp;');
     sh.fragmentShader = CLS_GLSL + 'varying vec3 vGC; varying float vT; varying vec2 vGW; uniform vec3 uVeg; uniform float uSnow;\n' + sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb=vGC*uVeg*mix(vec3(.24,.27,.24),vec3(1.42,1.36,1.12),smoothstep(0.,.95,vT)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.7,.75,.8),uSnow*vT*.7);').replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
  #if NUM_DIR_LIGHTS > 0
-  { float bk=saturate(dot(-geometryViewDir,directLight.direction)), tl=pow(bk,2.)*1.15+pow(bk,9.)*1.5+.15; reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*vec3(1.18,1.30,.42)*tl*.62*smoothstep(.05,.9,vT); }
+  { float bk=saturate(dot(-geometryViewDir,directLight.direction)), tl=pow(max(0.,bk),2.)*1.15+pow(max(0.,bk),9.)*1.5+.15; reflectedLight.directDiffuse+=directLight.color*diffuseColor.rgb*vec3(1.18,1.30,.42)*tl*.62*smoothstep(.05,.9,vT); }
  #endif
  { float cs=cshade(vGW); reflectedLight.directDiffuse*=cs; reflectedLight.directSpecular*=cs; }`); };
   const M = new THREE.Mesh(g, m); M.frustumCulled = false; M.receiveShadow = true; dyn.grass.add(M); }
@@ -3492,8 +3560,8 @@ function syncLights(inCave, t, day, cc) {
 const PLU = { uCol: { value: new THREE.Vector3(.1, .85, 1) }, uK: { value: 1 }, uTime: PU.uTime, uNoise: PU.uNoise };
 function plasmaMat() { return new THREE.ShaderMaterial({ uniforms: PLU, vertexShader: 'varying vec3 vP,vN,vV; void main(){ vP=position; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }',
   fragmentShader: `varying vec3 vP,vN,vV; uniform vec3 uCol; uniform float uTime,uK; uniform sampler2D uNoise; float nn(vec3 p){ return texture2D(uNoise,p.xy*.5+p.z*.31).r*.5+texture2D(uNoise,p.zy*.5-p.x*.27).r*.5; }
- void main(){ vec3 p=normalize(vP); float n=nn(p*.8+vec3(0.,uTime*.05,uTime*.03)); float n2=nn(p*1.9-vec3(uTime*.09,0.,uTime*.05)+n*.4); float v=1.-abs(n2*2.-1.); v=pow(v,9.); float f=max(dot(normalize(vN),normalize(vV)),0.); vec3 c=uCol*(.30+1.0*n*n)*(.5+.7*f)+mix(uCol,vec3(1.),.55)*v*2.6+uCol*pow(1.-f,2.5)*1.8; gl_FragColor=vec4(c*uK,1.); }` }); }
-function beamMat() { return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: Object.assign({ uA: { value: 1 } }, PLU), vertexShader: 'varying vec3 vN,vV; varying float vY; void main(){ vY=uv.y; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec3 vN,vV; varying float vY; uniform vec3 uCol; uniform float uTime,uA; uniform sampler2D uNoise; void main(){ float f=pow(abs(dot(normalize(vN),normalize(vV))),2.); float n=texture2D(uNoise,vec2(.3,vY*3.-uTime*.35)).r; gl_FragColor=vec4(uCol*f*(.35+n)*pow(1.-vY,1.6)*uA,1.); }' }); }
+ void main(){ vec3 p=normalize(vP); float n=nn(p*.8+vec3(0.,uTime*.05,uTime*.03)); float n2=nn(p*1.9-vec3(uTime*.09,0.,uTime*.05)+n*.4); float v=1.-abs(n2*2.-1.); v=pow(max(0.,v),9.); float f=max(dot(normalize(vN),normalize(vV)),0.); vec3 c=uCol*(.30+1.0*n*n)*(.5+.7*f)+mix(uCol,vec3(1.),.55)*v*2.6+uCol*pow(max(0.,1.-f),2.5)*1.8; gl_FragColor=vec4(c*uK,1.); }` }); }
+function beamMat() { return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: Object.assign({ uA: { value: 1 } }, PLU), vertexShader: 'varying vec3 vN,vV; varying float vY; void main(){ vY=uv.y; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec3 vN,vV; varying float vY; uniform vec3 uCol; uniform float uTime,uA; uniform sampler2D uNoise; void main(){ float f=pow(abs(dot(normalize(vN),normalize(vV))),2.); float n=texture2D(uNoise,vec2(.3,vY*3.-uTime*.35)).r; gl_FragColor=vec4(uCol*f*(.35+n)*pow(clamp(1.-vY,0.,1.),1.6)*uA,1.); }' }); }
 const DSTEEL = [.115, .12, .135], HULL = [.40, .41, .43], HULL2 = [.235, .25, .285], CONC = [.24, .235, .225], HAZ = [.62, .40, .04], RUBB = [.03, .03, .033];
 const MM = { metal: .8, rough: .46 }, PN = { metal: .25, rough: .52, tex: 'metal' }, TR = { metal: .75, rough: .5, tex: 'tread' }, ST2 = { metal: .95, rough: .28 };
 const latheG = (pts, n = 40) => { let ar = 0; for (let i = 1; i < pts.length; i++) ar += (pts[i][0] + pts[i - 1][0]) * (pts[i][1] - pts[i - 1][1]); if (ar < 0) pts = pts.slice().reverse(); if (LOWP) n = Math.min(n, 10); const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n); return g; };
@@ -3511,7 +3579,7 @@ function buildCore() {
   dyn.crystal = J(st, [0, 3.85, 0]); const pl = new THREE.Mesh(new THREE.SphereGeometry(1.08, 40, 28), plasmaMat()); dyn.crystal.add(pl); const hz = new THREE.Mesh(new THREE.SphereGeometry(1.9, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: PLU, vertexShader: 'varying vec3 vN,vV; void main(){ vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec3 vN,vV; uniform vec3 uCol; void main(){ float f=max(dot(normalize(vN),normalize(vV)),0.); gl_FragColor=vec4(uCol*pow(f,3.)*.42,1.); }' })); hz.renderOrder = 3; dyn.crystal.add(hz);
   dyn.crRings = []; for (let i = 0; i < 2; i++) { const g = J(st, [0, 3.85, 0]), r = 1.55 + i * .28; const R0 = new THREE.Group(); g.add(R0); P(R0, latheG([[r, -.075], [r + .11, -.075], [r + .13, 0], [r + .11, .075], [r, .075], [r, -.075]], 56), O3, U1, [.30, .31, .34], ST2); for (let k = 0; k < 8; k++) { const a = k * .7854; P(R0, 'box', [Math.cos(a) * (r + .09), 0, Math.sin(a) * (r + .09)], [.16, .2, .24], DSTEEL, Object.assign({ rot: [0, -a, 0] }, MM)); } bake(R0); ce(P(g, latheG([[r - .012, -.02], [r - .012, .02], [r - .002, .02], [r - .002, -.02]], 56), O3, U1, [0, 0, 0], { emi: CYAN })); dyn.crRings.push([g, i]); }
   const bm = new THREE.Mesh(new THREE.CylinderGeometry(.55, .30, 90, 20, 1, true), beamMat()); bm.position.y = 9.4 + 45; bm.frustumCulled = false; bm.renderOrder = 4; st.add(bm); dyn.coreBeam = bm; mergeStatic([st], st, new Set([...keep]));
-  dyn.shield = new THREE.Mesh(new THREE.SphereGeometry(6.4, 48, 24, 0, 6.2832, 0, 1.62), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: PLU, vertexShader: 'varying vec3 vN,vV,vP; void main(){ vP=position; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: `varying vec3 vN,vV,vP; uniform vec3 uCol; uniform float uTime; float hx(vec2 p){ p.x*=1.1547; p.y+=mod(floor(p.x),2.)*.5; p=abs(fract(p)-.5); return abs(max(p.x*1.5+p.y,p.y*2.)-1.); } void main(){ float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.2); vec2 u=vec2(atan(vP.z,vP.x)*7.,vP.y*1.6); float h=smoothstep(.09,.0,hx(u)); float w=.5+.5*sin(vP.y*1.6-uTime*2.4); gl_FragColor=vec4(uCol*(f*.85+h*(.10+.25*w)),1.); }` })); dyn.shield.position.y = .1; dyn.shield.renderOrder = 4; dyn.shield.visible = false; surface.add(dyn.shield);
+  dyn.shield = new THREE.Mesh(new THREE.SphereGeometry(6.4, 48, 24, 0, 6.2832, 0, 1.62), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: PLU, vertexShader: 'varying vec3 vN,vV,vP; void main(){ vP=position; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: `varying vec3 vN,vV,vP; uniform vec3 uCol; uniform float uTime; float hx(vec2 p){ p.x*=1.1547; p.y+=mod(floor(p.x),2.)*.5; p=abs(fract(p)-.5); return abs(max(p.x*1.5+p.y,p.y*2.)-1.); } void main(){ float f=pow(max(0.,1.-abs(dot(normalize(vN),normalize(vV)))),2.2); vec2 u=vec2(atan(vP.z,vP.x)*7.,vP.y*1.6); float h=smoothstep(.09,.0,hx(u)); float w=.5+.5*sin(vP.y*1.6-uTime*2.4); gl_FragColor=vec4(uCol*(f*.85+h*(.10+.25*w)),1.); }` })); dyn.shield.position.y = .1; dyn.shield.renderOrder = 4; dyn.shield.visible = false; surface.add(dyn.shield);
   dyn.slow = P(surface, 'tor', [0, .14, 0], [28, 28, 28], [0, 0, 0], { emi: [.3, .6, 1], alpha: .6, cast: false }); dyn.slow.rotation.x = Math.PI / 2; dyn.slow.visible = false; dyn.beacons = []; dyn.rings = [];
 }
 function uiScreen(kind) { const c = document.createElement('canvas'); c.width = 512; c.height = 320; const x = c.getContext('2d'); x.fillStyle = '#03141b'; x.fillRect(0, 0, 512, 320); x.strokeStyle = 'rgba(60,200,230,.14)'; for (let i = 0; i < 512; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 320); x.stroke(); } for (let i = 0; i < 320; i += 16) { x.beginPath(); x.moveTo(0, i); x.lineTo(512, i); x.stroke(); } x.fillStyle = '#4fe6ff'; x.font = '700 22px sans-serif'; x.textBaseline = 'top';
@@ -3600,7 +3668,7 @@ function buildShip() {
 }
 
 // ===================== NESNELER: taret, robot, siper, tuzak, madenci, cevher, fraksiyon üssü, sandık, evcil, araç =====================
-const skyBeam = (g, c, h, r = .16) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.6, r, h, 14, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: new THREE.Vector3(...c) }, uTime: PU.uTime, uNoise: PU.uNoise }, vertexShader: 'varying vec3 vN,vV; varying float vY,vD; void main(){ vY=uv.y; vec4 m=modelViewMatrix*vec4(position,1.); vD=-m.z; vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec3 vN,vV; varying float vY,vD; uniform vec3 uCol; uniform float uTime; uniform sampler2D uNoise; void main(){ float f=pow(abs(dot(normalize(vN),normalize(vV))),2.); float n=texture2D(uNoise,vec2(.3,vY*2.-uTime*.25)).r; gl_FragColor=vec4(uCol*f*(.3+n)*pow(1.-vY,2.6)*mix(.08,.55,smoothstep(4.,26.,vD)),1.); }' })); m.position.y = h / 2; m.renderOrder = 4; g.add(m); return m; };
+const skyBeam = (g, c, h, r = .16) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.6, r, h, 14, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uCol: { value: new THREE.Vector3(...c) }, uTime: PU.uTime, uNoise: PU.uNoise }, vertexShader: 'varying vec3 vN,vV; varying float vY,vD; void main(){ vY=uv.y; vec4 m=modelViewMatrix*vec4(position,1.); vD=-m.z; vN=normalMatrix*normal; vV=-m.xyz; gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec3 vN,vV; varying float vY,vD; uniform vec3 uCol; uniform float uTime; uniform sampler2D uNoise; void main(){ float f=pow(abs(dot(normalize(vN),normalize(vV))),2.); float n=texture2D(uNoise,vec2(.3,vY*2.-uTime*.25)).r; gl_FragColor=vec4(uCol*f*(.3+n)*pow(clamp(1.-vY,0.,1.),2.6)*mix(.08,.55,smoothstep(4.,26.,vD)),1.); }' })); m.position.y = h / 2; m.renderOrder = 4; g.add(m); return m; };
 function buildTurret() {
   const g = new THREE.Group(), b = J(g, NO), C = [.24, .255, .29], C2 = [.36, .22, .035]; P(b, latheG([[0, 0], [.92, 0], [.92, .12], [.78, .24], [.62, .30], [.50, .62], [.46, .95], [.56, 1.02], [.56, 1.10], [0, 1.10]], 32), NO, U1, DSTEEL, MM); for (let i = 0; i < 4; i++) { const a = i * 1.5708 + .785; XT(b, [[.40, .1], [1.05, .02], [1.05, .14], [.62, .72], [.42, .80]], .2, C, PQ, NO, [0, -a, 0]); P(b, 'cyl', [Math.cos(a) * .92, .15, Math.sin(a) * .92], [.12, .06, .12], STEEL, SQ); } P(b, latheG([[.505, .84], [.53, .84], [.53, .90], [.505, .90]], 32), NO, U1, NO, { emi: CYAN });
   const H = J(g, [0, 1.32, 0]); P(H, 'cyl', [0, -.12, 0], [.8, .14, .8], JNT, MM); XT(H, [[-.62, -.10], [.42, -.12], [.62, .06], [.40, .34], [-.35, .42], [-.70, .24]], .52, C, PQ, NO, null, .05); for (const s of [1, -1]) { XT(H, [[-.52, -.16], [.45, -.18], [.60, .02], [.36, .28], [-.42, .32], [-.60, .1]], .15, C2, PQ, [0, 0, s * .36], null, .04); segm(H, [.3, .03, s * .20], [1.38, .03, s * .20], .055, [.1, .1, .11], MM); P(H, 'cyl', [.72, .03, s * .20], [.20, .30, .20], DSTEEL, { metal: .8, rot: [0, 0, Math.PI / 2] }); for (let i = 0; i < 3; i++) P(H, 'cyl', [.96 + i * .09, .03, s * .20], [.15, .04, .15], STEEL, { metal: .9, rot: [0, 0, Math.PI / 2] }); P(H, 'cyl', [1.40, .03, s * .20], [.17, .18, .17], JNT, { metal: .8, rot: [0, 0, Math.PI / 2] }); P(H, 'cyl', [1.494, .03, s * .20], [.08, .01, .08], [.004, .004, .004], RQ); P(H, 'box', [-.05, .10, s * .44], [.42, .03, .01], NO, { emi: CYAN }); }
@@ -3664,6 +3732,9 @@ function buildVeh() { const g = new THREE.Group(), b = J(g, NO), C = [.36, .16, 
     for (const x of [-1.15, 1.15]) { P(b, latheG([[.20, -.18], [.46, -.18], [.52, -.12], [.52, .12], [.46, .18], [.20, .18]], 28), [x, .52, s * .98], U1, RUBR, Object.assign({ rot: [Math.PI / 2, 0, 0] }, RQ)); P(b, 'cyl', [x, .52, s * .98], [.5, .3, .5], STEEL, { metal: .8, rot: [Math.PI / 2, 0, 0] }); for (let i = 0; i < 14; i++) { const a = i * .4488; P(b, 'box', [x + Math.cos(a) * .52, .52 + Math.sin(a) * .52, s * .98], [.07, .1, .36], RUBR, Object.assign({ rot: [0, 0, a] }, RQ)); } } } for (const z of [-.45, 0, .45]) P(b, 'cyl', [.1, 1.78, z], [.16, .1, .16], NO, { emi: [2, 1.8, 1.2], rot: [0, 0, Math.PI / 2] }); XT(b, [[1.75, .45], [2.1, .55], [2.05, .95], [1.95, .95], [1.95, .62], [1.75, .56]], 1.3, DSTEEL, MM); bake(b); surface.add(g); return g; }
 
 // ===================== GEMİ, ÜSLER, SANDIK, EVCİL (yeni dünya) =====================
+// kapı perdesi: içinden geçilebildiği belli olan enerji alanı (mavi sağlam, turuncu zayıf)
+const GATEG = new THREE.PlaneGeometry(2.42, 3.5).rotateY(Math.PI / 2), GATEM = [[.10, .62, 1], [1, .34, .08]].map(c => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: PU.uTime, uCol: { value: new THREE.Vector3(...c) } }, vertexShader: 'varying vec3 vP; varying vec2 vUv; void main(){ vUv=uv; vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }',
+  fragmentShader: 'varying vec3 vP; varying vec2 vUv; uniform vec3 uCol; uniform float uTime; void main(){ vec2 p=vec2(vP.x+vP.z,vP.y)*1.5; p.x*=1.1547; p.y+=mod(floor(p.x),2.)*.5; p=abs(fract(p)-.5); float h=smoothstep(.10,.0,abs(max(p.x*1.5+p.y,p.y*2.)-1.)); float e=pow(abs(vUv.y*2.-1.),10.), s=smoothstep(.93,1.,sin(vP.y*2.2-uTime*2.6)); gl_FragColor=vec4(uCol*(.10+h*.34+s*.22+e*.9),1.); }' }));
 const W2 = { bw: [], out: [], chests: [], wild: [], veh: null, cache: '' };
 const hullM = [.16, .17, .2], rockC = [.1, .09, .085];
 function mergeStatic(roots, target, keep) {   // statik parçaları tek ağda topla (gölge atan / atmayan ayrı)
@@ -3680,17 +3751,19 @@ function syncWorld2(dt, t) {
   const vis = S.loc !== 'maden'; W2.ship.visible = vis; { const lv = S.lv || {}; W2.cannons.visible = (lv.gemi_top || 0) > 0; W2.armor.visible = (lv.gemi_zirh || 0) >= 2; const n = Math.min(4, 1 + (lv.gemi_top || 0)); W2.cannons.children.forEach((c, i) => { c.visible = i < n; if (c.userData.h) c.userData.h.rotation.y = Math.PI * .25 + Math.sin(t * .4 + i) * .5; }); }
   const fit = (arr, n, mk) => { while (arr.length < n) arr.push(mk()); };
   if (W2.dish) { W2.dish.rotation.y = t * .35; W2.beacon.visible = Math.sin(t * 3) > .2; W2.floodA.value = .16 * (1 - (G.env ? G.env.day : 1)); }
-  fit(W2.bw, S.bw.length, () => { const g = new THREE.Group(), b = new THREE.Group(); g.add(b); P(b, extr([[-.62, 0], [.62, 0], [.50, .5], [.30, 1.0], [.26, 2.25], [.12, 2.5], [-.12, 2.5], [-.26, 2.25], [-.30, 1.0], [-.50, .5]], 3.36, .04), O3, U1, HULL, PN); for (const s of [-1, 1]) { P(b, extr([[-.72, 0], [.72, 0], [.58, .8], [.40, 1.3], [.36, 2.45], [-.36, 2.45], [-.40, 1.3], [-.58, .8]], .26, .03), [0, 0, s * 1.1], U1, DSTEEL, MM); P(b, 'box', [s * .34, 1.62, 0], [.08, .7, 1.7], HULL2, MM); P(b, 'box', [s * .60, .26, 0], [.06, .18, 1.8], HAZ, { metal: .1, rough: .6, rot: [0, 0, s * .22] }); } P(b, 'cyl', [0, 2.58, 0], [.12, 3.3, .12], [.35, .36, .38], Object.assign({ rot: [Math.PI / 2, 0, 0] }, ST2)); bake(b); const l = P(g, 'box', [0, 1.62, 0], [.80, .08, 1.3], [0, 0, 0], { emi: [.05, .8, 1.1], cast: false }); g.userData.l = l; surface.add(g); return g; });
+  fit(W2.bw, S.bw.length, () => { const g = new THREE.Group(), b = new THREE.Group(); g.add(b); P(b, extr([[-.62, 0], [.62, 0], [.50, .5], [.30, 1.0], [.26, 2.25], [.12, 2.5], [-.12, 2.5], [-.26, 2.25], [-.30, 1.0], [-.50, .5]], 3.36, .04), O3, U1, HULL, PN); for (const s of [-1, 1]) { P(b, extr([[-.72, 0], [.72, 0], [.58, .8], [.40, 1.3], [.36, 2.45], [-.36, 2.45], [-.40, 1.3], [-.58, .8]], .26, .03), [0, 0, s * 1.1], U1, DSTEEL, MM); P(b, 'box', [s * .34, 1.62, 0], [.08, .7, 1.7], HULL2, MM); P(b, 'box', [s * .60, .26, 0], [.06, .18, 1.8], HAZ, { metal: .1, rough: .6, rot: [0, 0, s * .22] }); } P(b, 'cyl', [0, 2.58, 0], [.12, 3.3, .12], [.35, .36, .38], Object.assign({ rot: [Math.PI / 2, 0, 0] }, ST2)); bake(b); const l = P(g, 'box', [0, 1.62, 0], [.80, .08, 1.3], [0, 0, 0], { emi: [.05, .8, 1.1], cast: false }); g.userData.l = l; g.userData.b = b; surface.add(g); return g; });
   W2.bw.forEach((g, i) => { const w = S.bw[i]; g.visible = vis && !!w && w[2] > 0; if (!w) return;
     const alongZ = Math.abs(w[0] - K.BASE_X) < 1.2 && !(Math.abs(w[1] - K.BASE_Z) < 1.2); g.position.set(w[0], 0, w[1]); g.rotation.y = alongZ ? 0 : Math.PI / 2;
-    const f = w[2] / w[3]; g.userData.l.visible = f > .5; g.scale.y = .55 + .45 * f; });
+    const f = w[2] / w[3], u = g.userData; u.b.visible = !w[4]; u.l.visible = !w[4] && f > .5; g.scale.y = w[4] ? 1 : .55 + .45 * f;
+    if (w[4] && !u.v) { u.v = new THREE.Mesh(GATEG, GATEM[0]); u.v.position.y = 1.75; u.v.renderOrder = 4; g.add(u.v); } if (u.v) { u.v.visible = !!w[4]; u.v.material = GATEM[f > .4 ? 0 : 1]; } });
   fit(W2.out, S.out.length, buildOutpost);
   W2.out.forEach((g, i) => { const o = S.out[i]; g.visible = vis && !!o; if (!o) return; g.position.set(o[0], TH(o[0], o[1]), o[1]); const f = String(o[4]);
     for (const k in g.userData.v) g.userData.v[k].visible = !!o[3] && k === f; g.userData.ruin.visible = !o[3]; g.userData.ember.scale.setScalar(.5 + .2 * Math.sin(t * 5)); if (!o[3] && vis && Math.random() < .25 && Math.hypot(o[0] - S.px, o[1] - S.pz) < 90) part({ x: o[0] + rnd(-2, 2), y: TH(o[0], o[1]) + .6, z: o[1] + rnd(-2, 2), vx: .4, vy: 1.6, vz: .2, life: 3.5, size: .9, grow: .7, drag: .3, grav: 0, c: [.08, .08, .085], k: 2 }); });
   fit(W2.chests, S.chests.length, () => null); W2.chests.length = S.chests.length;
   S.chests.forEach((c, i) => { if (!W2.chests[i] || W2.chests[i].userData.tier !== c[2]) { if (W2.chests[i]) W2.chests[i].removeFromParent(); const g = buildChest(c[2]); g.userData.tier = c[2]; W2.chests[i] = g; } const g = W2.chests[i]; g.visible = vis; g.position.set(c[0], TH(c[0], c[1]), c[1]); g.rotation.y = t * .5; });
   const wk = S.wild.map(p => p[2]).join(); if (W2.wk !== wk) { W2.wild.forEach(g => g.removeFromParent()); W2.wild = S.wild.map(p => buildPet(p[2])); W2.wk = wk; }
-  S.wild.forEach((p, i) => { const g = W2.wild[i]; g.visible = vis; g.position.set(p[0], TH(p[0], p[1]) + Math.abs(Math.sin(t * 3 + i)) * .15, p[1]); g.rotation.y = t * .7 + i; });
+  S.wild.forEach((p, i) => { const g = W2.wild[i]; g.visible = vis; const x0 = g.position.x, z0 = g.position.z, far = Math.hypot(p[0] - x0, p[1] - z0) > 12, x = far ? p[0] : lerp(x0, p[0], .3), z = far ? p[1] : lerp(z0, p[1], .3), v = far ? 0 : Math.hypot(x - x0, z - z0), rest = p[5] > 0;
+    g.position.set(x, TH(x, z) + Math.abs(Math.sin(t * (v > .02 ? 11 : 3) + i)) * (rest ? .04 : v > .02 ? .35 : .15), z); if (v > .02) { let a = -Math.atan2(z - z0, x - x0) - g.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); g.rotation.y += a * .25; } });
   const pk = S.pets.join(); if (W2.pk !== pk) { (W2.mine || []).forEach(g => g.removeFromParent()); W2.mine = S.pets.map(buildPet); W2.pk = pk; }
   (W2.mine || []).forEach((g, i) => { const side = (i % 2 ? 1 : -1) * (2.8 + 1.2 * (i >> 1)), back = 5 + (i >> 1) * 1.5 + Math.sin(t * .7 + i) * .4, c = Math.cos(G.yaw), sn = Math.sin(G.yaw); const tx = S.px - c * back - sn * side, tz = S.pz - sn * back + c * side;
     g.visible = vis; g.position.x = lerp(g.position.x, tx, 1 - Math.exp(-4 * dt)); g.position.z = lerp(g.position.z, tz, 1 - Math.exp(-4 * dt)); g.position.y = TH(g.position.x, g.position.z) + (S.pets[i] === 'kartal' ? 3 + Math.sin(t * 2) * .4 : Math.abs(Math.sin(t * 6)) * .1); g.children[g.children.length - 1].visible = false; });
@@ -4158,11 +4231,11 @@ function drawHud2() {
   for (const q of S.tw || []) { const [a, b] = mp(q[0], q[1]); hx.globalAlpha = q[3] ? 1 : .75; icon('kule', a - 6, b - 7, 12, TWH[q[2]]); hx.globalAlpha = 1; } if (S.met) pt(S.met.x, S.met.z, '#cf96ff', 3 + Math.sin(G.t * 8)); for (const e of S.en) pt(e[2], e[3], S.trt[e[0]] === undefined ? '#f55' : TRH[S.trt[e[0]]], S.trt[e[0]] === undefined ? 1.8 : 3); if (coopOn()) for (const p of S.pl) if (p[0] !== myPid()) pt(p[2], p[3], PCOL[p[0]], 3.5); for (const m of NET.pings) pt(m.x, m.z, PCOL[m.pid], 2 + Math.sin(G.t * 8)); { const [a, b] = mp(S.px, S.pz); hx.save(); hx.translate(a, b); hx.rotate(G.yaw); hx.fillStyle = '#fff'; hx.beginPath(); hx.moveTo(6, 0); hx.lineTo(-4, -4); hx.lineTo(-4, 4); hx.fill(); hx.restore(); } hx.restore();
   let y = y0 + s + 14; G.mapY = y + 90; hx.textAlign = 'right';
   for (const q of S.quests) { T(`${q.name}  ${q.done ? '✔' : q.got + '/' + q.n}`, W - 18, y, 13, q.done ? HC.ok : 'rgba(226,238,245,.85)', { align: 'right' }); y += 18; }
-  T(`${S.wname} · Robot: ${{ savun: 'savun', takip: 'takip', saldir: 'saldır', kaz: 'kaz' }[S.order] || S.order}`, W - 18, y + 3, 12, HC.mut, { align: 'right' });
+  T(`${S.wname} · Robot: ${{ savun: 'savun', takip: 'takip', saldir: 'saldır', kaz: 'kaz', oto: 'oto kontrol' }[S.order] || S.order}`, W - 18, y + 3, 12, HC.mut, { align: 'right' });
   if (S.cards.length === 0 && S.merchant) T('Tüccar geldi (C)', W - 18, y + 20, 13, '#ffd66b', { align: 'right' });
   if (toastT > 0) { toastEl.style.opacity = Math.min(1, toastT); } else toastEl.textContent = '';
 }
-const EVMSG = { craft: e => 'Üretildi: ' + ({ tamir: 'Onarım kiti', cephane: 'Özel cephane', bomba: 'Acil durum paketi' }[e[1]] || e[1]), diplo: e => 'Diplomasi: ' + ({ elci: 'Elçi gönderildi', hediye: 'Hediye verildi', ateskes: 'Ateşkes yapıldı', baris: 'Barış anlaşıldı', ittifak: 'İttifak kuruldu', sat: 'Demir satıldı', al: 'Hücre alındı' }[e[1]] || e[1]), merchant: e => 'Satın alındı', travel: e => `GEMİ YENİ DÜNYADA: ${e[2] || ''}`, battle: () => 'Fraksiyonlar savaşıyor', claimed: e => 'Bir üs fraksiyon eline geçti', captured: () => 'Üs ele geçirildi! Ganimet düştü', leader_down: e => 'Fraksiyon lideri düştü!', betrayal: () => 'İhanet! Baskın geliyor', betrayed: () => 'Anlaşma bozuldu', merchant_arrives: () => 'Gezgin tüccar geldi (C)', ach: e => 'Başarım: ' + (K.ach[e[1]] || e[1]), quest: e => 'Görev tamam!', outpost_clear: () => 'Üs temizlendi, ganimet topla', outpost_new: () => 'Yeni düşman üsleri belirdi', chest: e => 'Sandık açıldı', pet: e => 'Evcil dost katıldı: ' + e[1], mount: () => 'Araca bindin', dawn: () => 'Şafak — gündüz başladı', emp: () => 'EMP!', dome: () => 'Kubbe açıldı', shiptop: () => 'Gemi topu ateşledi', rockfall_warn: () => 'Tavan çöküyor!', mod: e => (K.mods[e[1]] || e[1]) };
+const EVMSG = { craft: e => 'Üretildi: ' + ({ tamir: 'Onarım kiti', cephane: 'Özel cephane', bomba: 'Acil durum paketi' }[e[1]] || e[1]), diplo: e => 'Diplomasi: ' + ({ elci: 'Elçi gönderildi', hediye: 'Hediye verildi', ateskes: 'Ateşkes yapıldı', baris: 'Barış anlaşıldı', ittifak: 'İttifak kuruldu', sat: 'Demir satıldı',  al: 'Hücre alındı' }[e[1]] || e[1]), merchant: e => 'Satın alındı', travel: e => `GEMİ YENİ DÜNYADA: ${e[2] || ''}`, battle: () => 'Fraksiyonlar savaşıyor', claimed: e => 'Bir üs fraksiyon eline geçti', captured: () => 'Üs ele geçirildi! Ganimet düştü', leader_down: e => 'Fraksiyon lideri düştü!', betrayal: () => 'İhanet! Baskın geliyor', betrayed: () => 'Anlaşma bozuldu, savaş başladı', petrust: e => e[1] === myPid() ? `Sana alışıyor (${e[2]}/${e[3]}), kaçtı, peşinden git` : '', petrun: e => e[1] === myPid() ? 'Koşarken tutamazsın, yorulup durmasını bekle' : '', friendly: e => e[1] === myPid() ? `${K.facs[e[2]] || 'Bu taraf'} ile antlaşman var, vuramazsın` : '', rogues: () => 'Bu gece hiçbir tarafa bağlı olmayan başıboş birlikler geliyor', truce_end: e => `${K.facs[e[1]] || ''} ile ateşkes bitti`, merchant_arrives: () => 'Gezgin tüccar geldi (C)', ach: e => 'Başarım: ' + (K.ach[e[1]] || e[1]), quest: e => 'Görev tamam!', outpost_clear: () => 'Üs temizlendi, ganimet topla', outpost_new: () => 'Yeni düşman üsleri belirdi', chest: e => 'Sandık açıldı', pet: e => 'Evcil dost katıldı: ' + e[1], mount: () => 'Araca bindin', dawn: () => 'Şafak — gündüz başladı', emp: () => 'EMP!', dome: () => 'Kubbe açıldı', shiptop: () => 'Gemi topu ateşledi', rockfall_warn: () => 'Tavan çöküyor!', mod: e => (K.mods[e[1]] || e[1]) };
 
 // ===================== OYUN DURUMU / OLAYLAR / GİRDİ / HUD =====================
 const $ = (id) => document.getElementById(id);
@@ -4210,10 +4283,10 @@ function handleEvents(evs) {
        FX.dl.push({ x: mx, y: 1.4, z: mz, c: [.8, .9, 1], rad: 12, life: .06, max: .06 }); sfx(pellet ? 'shot2' : 'shot'); }
     else if (k === 'beam') { const [, x, z, yaw, dist] = ev; const ex = x + Math.cos(yaw) * dist, ez = z + Math.sin(yaw) * dist;
       beam(ownMuzzle(x, z, yaw) || [x + Math.cos(yaw) * 1.3 - Math.sin(yaw) * .27, 1.4, z + Math.sin(yaw) * 1.3 + Math.cos(yaw) * .27], [ex, 1.2, ez], [1, .2, .15], .05, .07); G.fireFlash = .05; if (dist < 44) spark(ex, 1.2, ez, 2, [1, .5, .3], 3, .1, .2); }
-    else if (k === 'hit') { const [, x, z, d] = ev, gy = TH(x, z); spark(x, gy + 1.1, z, 4, [1, .75, .35], 4.5, .09, .3); number(x, gy + 2.1, z, String(d | 0), [1, .95, .8], 20); FX.hitmark = 1; sfx('hit'); }
+    else if (k === 'hit') { const [, x, z, d, who] = ev, gy = TH(x, z); spark(x, gy + 1.1, z, 4, [1, .75, .35], 4.5, .09, .3); if (who === myPid()) { number(x, gy + 2.1, z, String(d | 0), [1, .95, .8], 20); FX.hitmark = 1; sfx('hit'); } }
     else if (k === 'crit') { const [, x, z] = ev, gy = TH(x, z); number(x, gy + 2.7, z, 'KRİTİK!', [1, .85, .1], 28); spark(x, gy + 1.2, z, 8, [1, .9, .2], 6, .12, .4); }
-    else if (k === 'kill') { const [, kind, x, z] = ev; const col = EN_COL[kind] || [1, .5, .2], big = { boss: 8, tank: 3, havan: 2, zirhli: 1.5 }[kind] || 1;
-      const gy = TH(x, z); explosion(x, z, 1 + big * .6, col); spark(x, gy + 1, z, 10, col, 7, .14, .8); chunks(x, gy + 1, z, Math.min(34, 7 + big * 5 | 0), [.10, .105, .115], 6 + big, .15 + big * .03); FX.killmark = 1;
+    else if (k === 'kill') { const [, kind, x, z, who] = ev; const col = EN_COL[kind] || [1, .5, .2], big = { boss: 8, tank: 3, havan: 2, zirhli: 1.5 }[kind] || 1;
+      const gy = TH(x, z); explosion(x, z, 1 + big * .6, col); spark(x, gy + 1, z, 10, col, 7, .14, .8); chunks(x, gy + 1, z, Math.min(34, 7 + big * 5 | 0), [.10, .105, .115], 6 + big, .15 + big * .03); if (who === myPid()) FX.killmark = 1;
       if (kind === 'boss') { FX.shake = 1.5; FX.flash = .35; }
       FX.shake = Math.max(FX.shake, Math.min(.3, 3 / (Math.hypot(x - px, z - pz) + 6)) * Math.sqrt(big)); sfx('boom'); }
     else if (k === 'boom') { const [, x, z, R] = ev; explosion(x, z, R); FX.shake = Math.max(FX.shake, Math.min(.8, 7 / (Math.hypot(x - px, z - pz) + 5)) * Math.min(2, R / 3)); sfx('boom'); }
@@ -4270,7 +4343,7 @@ function handleEvents(evs) {
     else if (k === 'travel') { G.warpT0 = G.t; FX.shake = .6; G.banner = ['YENİ DÜNYA', S.wname, 6, [.4, .8, 1]]; sfx('wave'); }
     else if (k === 'gameover') { FX.flash = .6; FX.shake = 1.2; }
   }
-  for (const ev of evs) { const f = EVMSG[ev[0]]; if (f) toast(f(ev), 3.5); }
+  for (const ev of evs) { const f = EVMSG[ev[0]]; const m = f && f(ev); if (m) toast(m, 3.5); }
   if (S.chp < G.lastCore - .5) FX.shake = Math.max(FX.shake, Math.min(.2, (G.lastCore - S.chp) / 80));
   G.lastCore = S.chp;
   if (S.php < G.lastPhp - .5) { FX.hurt = Math.min(1, FX.hurt + (G.lastPhp - S.php) / 40); FX.shake = Math.max(FX.shake, .12); }
@@ -4439,7 +4512,7 @@ function flushMarkers(dt) {
 function drawAdv() {
   const cx = W / 2, cy = H / 2, w = WN[S.weapon];
   for (const [lab, q, y, c, ic] of S.loc === 'yuzey' ? [['Bilgisayar', K.COMPUTER, 4.4, '#5dff9a', 'pc'], ['Maden', K.MINE_ENTRANCE, 5, '#ffab4a', 'kaz']] : [['Çıkış', K.MINE_START, CAVEH(...K.MINE_START) + 3.2, '#5dff9a', 'up'], ...(S.depth < 3 ? [['Daha derin', K.SHAFT, CAVEH(...K.SHAFT) + 3.2, '#7ab8ff', 'dip']] : [])]) if (Math.hypot(q[0] - S.px, q[1] - S.pz) <= 40) marker(q[0], y, q[1], lab, c, { min: 7, ic, pri: 2 });
-  if (S.loc === 'yuzey') { const near = (L, f = () => 1) => { let b = null, bd = 1e9; for (const o of L) { if (!f(o)) continue; const d = Math.hypot(o[0] - S.px, o[1] - S.pz); if (d < bd) { bd = d; b = o; } } return bd < 120 ? b : null; }; if (S.sup) marker(S.sup.x, TH(S.sup.x, S.sup.z) + 3.4, S.sup.z, 'İkmal', '#5dff9a', { min: 4, ic: 'al', pri: 3 }); if (Math.hypot(S.px, S.pz) > 40) marker(0, 8, 0, 'Çekirdek', '#5ad8ff', { ic: 'core', pri: 2 }); if (S.phase === 'gun') { const c = near(S.chests); if (c) marker(c[0], TH(c[0], c[1]) + 2, c[1], 'Sandık', '#ffd84a', { min: 6, ic: 'hediye' }); const o = near(S.out, q => q[3]); if (o) marker(o[0], TH(o[0], o[1]) + 9, o[1], 'Düşman üssü Sv.' + ((o[2] | 0) + 1), '#ff8c78', { min: 16, ic: 'foe' }); if (Math.hypot(S.px - K.MINE_ENTRANCE[0], S.pz - K.MINE_ENTRANCE[1]) > 40) marker(K.MINE_ENTRANCE[0], 5, K.MINE_ENTRANCE[1], 'Maden', '#ffab4a', { ic: 'kaz', pri: 2 }); } }
+  if (S.loc === 'yuzey') { const near = (L, f = () => 1) => { let b = null, bd = 1e9; for (const o of L) { if (!f(o)) continue; const d = Math.hypot(o[0] - S.px, o[1] - S.pz); if (d < bd) { bd = d; b = o; } } return bd < 120 ? b : null; }; if (S.sup) marker(S.sup.x, TH(S.sup.x, S.sup.z) + 3.4, S.sup.z, 'İkmal', '#5dff9a', { min: 4, ic: 'al', pri: 3 }); if (Math.hypot(S.px, S.pz) > 40) marker(0, 8, 0, 'Çekirdek', '#5ad8ff', { ic: 'core', pri: 2 }); if (S.phase === 'gun') { const c = near(S.chests); if (c) marker(c[0], TH(c[0], c[1]) + 2, c[1], 'Sandık', '#ffd84a', { min: 6, ic: 'hediye' }); const o = near(S.out, q => q[3] && !(S.fs[q[4]] && S.fs[q[4]].mode !== 'savas')); if (o) marker(o[0], TH(o[0], o[1]) + 9, o[1], 'Düşman üssü Sv.' + ((o[2] | 0) + 1), '#ff8c78', { min: 16, ic: 'foe' }); if (Math.hypot(S.px - K.MINE_ENTRANCE[0], S.pz - K.MINE_ENTRANCE[1]) > 40) marker(K.MINE_ENTRANCE[0], 5, K.MINE_ENTRANCE[1], 'Maden', '#ffab4a', { ic: 'kaz', pri: 2 }); } }
   if (S.rl > 0 && S.loc === 'yuzey') { hx.strokeStyle = 'rgba(0,0,0,.5)'; hx.lineWidth = 5; hx.beginPath(); hx.arc(cx, cy, 24, 0, 7); hx.stroke(); hx.strokeStyle = '#ffcf5a'; hx.lineWidth = 3; hx.beginPath(); hx.arc(cx, cy, 24, -Math.PI / 2, -Math.PI / 2 + 6.283 * (1 - S.rl / S.rlm)); hx.stroke(); }
   if (w === 'sniper' && (G.ads || 0) > .8 && S.loc === 'yuzey') { const R = H * .43, g = hx.createRadialGradient(cx, cy, R * .82, cx, cy, R); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.98)'); hx.fillStyle = g; hx.beginPath(); hx.arc(cx, cy, R, 0, 7); hx.fill(); hx.fillStyle = '#000'; hx.beginPath(); hx.rect(0, 0, W, H); hx.arc(cx, cy, R - .5, 0, 6.2832, true); hx.fill(); hx.strokeStyle = 'rgba(0,0,0,.9)'; hx.lineWidth = 1.5; hx.beginPath(); hx.moveTo(cx - R, cy); hx.lineTo(cx + R, cy); hx.moveTo(cx, cy - R); hx.lineTo(cx, cy + R); for (let i = 1; i < 6; i++) { hx.moveTo(cx - 7, cy + i * R * .13); hx.lineTo(cx + 7, cy + i * R * .13); } hx.stroke(); hx.fillStyle = G.headId ? '#ff3a20' : '#ff7a60'; hx.beginPath(); hx.arc(cx, cy, 2.4, 0, 7); hx.fill(); }
 }
@@ -4606,9 +4679,9 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
 #cmd .tabs button.on{background:none;color:#fff}#cmd .tabs button.on svg{color:#5ad8ff;opacity:1}#cmd .tabs button.on:after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:#5ad8ff}
 #cmd .body{padding:20px 24px 22px;min-height:0}#cmd .note{font-size:13.5px;line-height:1.5;color:rgba(214,228,236,.66);margin:0 0 16px;max-width:none}
 #cmd .war{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,43%);gap:22px;height:100%;min-height:270px}
-#cmd .ords{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:12px}
+#cmd .ords{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr 1fr;gap:12px}
 #cmd .ord{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#131c24;border:1.5px solid rgba(255,255,255,.07);transition:border-color .14s,background .14s}#cmd .ord:hover:not(:disabled){background:#182430;border-color:rgba(255,255,255,.22)}#cmd .ord:focus-visible{outline:2px solid #5ad8ff;outline-offset:2px}
-#cmd .ord .pic{flex:1;min-height:34px;display:flex;background:#0c1319}#cmd .ord .pic svg{width:100%;height:100%;display:block;opacity:.62;transition:opacity .14s}#cmd .ord:hover .pic svg{opacity:.85}
+#cmd .ord[data-o=oto]{grid-column:1/-1;flex-direction:row;align-items:center}#cmd .ord[data-o=oto] .pic{flex:0 0 150px;height:74px;min-height:0}#cmd .ord[data-o=oto] .tx{flex:1}#cmd .ord .pic{flex:1;min-height:0;display:flex;background:#0c1319}#cmd .ord .pic svg{width:100%;height:100%;display:block;opacity:.62;transition:opacity .14s}#cmd .ord:hover .pic svg{opacity:.85}
 #cmd .ord .tx{padding:12px 14px 14px}#cmd .ord b{display:flex;justify-content:space-between;align-items:baseline;font-size:16.5px;font-weight:700;color:#f2f7fa}#cmd .ord b small{font-size:12px;font-weight:600;color:#5ad8ff}#cmd .ord span{display:block;margin-top:3px;font-size:13px;line-height:1.4;color:rgba(200,216,226,.7)}
 #cmd .ord.on{border-color:#5ad8ff;background:#14262f}#cmd .ord.on .pic{background:#0d1d26}#cmd .ord.on .pic svg{opacity:1}
 #cmd .map{position:relative;border-radius:14px;overflow:hidden;background:#0b1218;min-height:270px}#cmd .map canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -4635,8 +4708,8 @@ const RC = { coin: '#ffd66b', demir: '#f0a67c', kristal: '#6fe2ff', hucre: '#d58
 const costH = (c, x = '') => `<div class="cost">` + Object.entries(c).map(([k, n]) => `<i class="${have(k) < n ? 'no' : ''}" style="color:${RC[k]}" title="${k === 'coin' ? 'Para' : K.res_names[k]}">${svgI(k, 15)}${n}</i>`).join('') + x + '</div>', lack = (c) => { const k = Object.keys(c).find(k => have(k) < c[k]); return k ? (k === 'coin' ? 'Paran yetmiyor' : 'Yeterli ' + K.res_names[k].toLocaleLowerCase('tr') + ' yok') : ''; };
 // emir resimleri: haritayla aynı dil (altıgen çekirdek, beyaz ok sen, yeşil robot, kırmızı düşman, turuncu cevher)
 const OPIC = (() => { const hex = (x, y, r) => `<path d="M${x} ${y - r}l${r * .87} ${r / 2}v${r}l${-r * .87} ${r / 2}l${-r * .87} ${-r / 2}v${-r}z" fill="#5ad8ff"/>`, bot = (x, y) => `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" rx="3.500" fill="#7fe39a"/>`, foe = (x, y) => `<path d="M${x} ${y - 7}l7 7-7 7-7-7z" fill="#ff5a48"/>`, me = (x, y, a = 0) => `<path transform="translate(${x} ${y}) rotate(${a})" d="M12 0L-8-8-4 0-8 8z" fill="#fff"/>`, ore = (x, y) => `<path d="M${x} ${y - 9}l6 6-3 12h-6l-3-12z" fill="#ffab4a"/>`, dash = (d, c = '#7fe39a') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round" opacity=".75"/>`, W = (s) => `<svg viewBox="0 0 220 104" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${s}</svg>`;
-  return { savun: W(`<circle cx="110" cy="52" r="33" fill="rgba(90,216,255,.07)"/>${dash('M110 19a33 33 0 1 1-.1 0z', '#5ad8ff')}${hex(110, 52, 12)}${bot(110, 19)}${bot(143, 52)}${bot(110, 85)}${bot(77, 52)}${foe(196, 34)}${foe(24, 74)}`), takip: W(`${dash('M28 78C62 84 78 40 112 46S150 60 168 40')}${bot(32, 78)}${bot(72, 62)}${bot(112, 46)}${me(172, 36, -38)}`), saldir: W(`${dash('M44 24L150 44')}${dash('M36 54L150 52')}${dash('M44 84L150 62')}${bot(40, 24)}${bot(32, 54)}${bot(40, 84)}<circle cx="170" cy="53" r="25" fill="none" stroke="#ff5a48" stroke-width="1.500" opacity=".5"/>${foe(170, 44)}${foe(160, 60)}${foe(181, 60)}`), kaz: W(`${dash('M60 52C90 30 120 30 150 44', '#ffab4a')}${dash('M150 60C120 78 90 78 60 62', '#ffab4a')}${hex(42, 56, 11)}${ore(168, 38)}${ore(184, 60)}${ore(160, 70)}${bot(104, 34)}${bot(106, 73)}`) }; })();
-const ORD = [['savun', 'Savun', 'Çekirdeğin yanında kalır, yaklaşana ateş eder.'], ['takip', 'Takip et', 'Nereye gidersen seninle gelir ve savaşır.'], ['saldir', 'Saldır', 'Düşmanı arayıp üzerine gider. Hızlı ama riskli.'], ['kaz', 'Kaz', 'Gündüz madenciler 2 kat hızlı çalışır, robotlar savaşmaz.']];
+  return { oto: W(`${dash('M44 30C80 12 130 12 172 34')}${dash('M172 74C130 94 80 94 44 74', '#5ad8ff')}<circle cx="40" cy="52" r="24" fill="rgba(90,216,255,.07)"/>${hex(40, 52, 11)}${bot(92, 17)}${bot(124, 17)}${bot(100, 89)}${foe(184, 44)}${foe(190, 62)}<circle cx="108" cy="52" r="9" fill="#ffd66b"/>`), savun: W(`<circle cx="110" cy="52" r="33" fill="rgba(90,216,255,.07)"/>${dash('M110 19a33 33 0 1 1-.1 0z', '#5ad8ff')}${hex(110, 52, 12)}${bot(110, 19)}${bot(143, 52)}${bot(110, 85)}${bot(77, 52)}${foe(196, 34)}${foe(24, 74)}`), takip: W(`${dash('M28 78C62 84 78 40 112 46S150 60 168 40')}${bot(32, 78)}${bot(72, 62)}${bot(112, 46)}${me(172, 36, -38)}`), saldir: W(`${dash('M44 24L150 44')}${dash('M36 54L150 52')}${dash('M44 84L150 62')}${bot(40, 24)}${bot(32, 54)}${bot(40, 84)}<circle cx="170" cy="53" r="25" fill="none" stroke="#ff5a48" stroke-width="1.500" opacity=".5"/>${foe(170, 44)}${foe(160, 60)}${foe(181, 60)}`), kaz: W(`${dash('M60 52C90 30 120 30 150 44', '#ffab4a')}${dash('M150 60C120 78 90 78 60 62', '#ffab4a')}${hex(42, 56, 11)}${ore(168, 38)}${ore(184, 60)}${ore(160, 70)}${bot(104, 34)}${bot(106, 73)}`) }; })();
+const ORD = [['oto', 'Oto kontrol', 'Gündüz düşman üslerine saldırır, gece olunca üsse dönüp çekirdeği korur.'], ['savun', 'Savun', 'Çekirdeğin yanında kalır, yaklaşana ateş eder.'], ['takip', 'Takip et', 'Nereye gidersen seninle gelir ve savaşır.'], ['saldir', 'Saldır', 'Düşmanı arayıp üzerine gider. Hızlı ama riskli.'], ['kaz', 'Kaz', 'Gündüz madenciler 2 kat hızlı çalışır, robotlar savaşmaz.']];
 const FACC = { lejyon: '#66ccff', suru: '#cc77ff' }, FICO = { lejyon: 'foe', suru: 'pati' };
 const fline = (ic, n, d, c, why, attr, x = '', nx = '') => `<div class="ln${why ? ' off' : ''}${nx}">${svgI(ic, 20)}<div class="t"><b>${n}</b>${why ? `<span class="why">${why}</span>` : `<span>${d}</span>`}</div>${costH(c, x)}<button class="${nx ? 'go' : ''}" ${why ? 'disabled' : ''} ${attr}>${nx ? 'Teklif et' : 'Yap'}</button></div>`;
 const item = (ic, col, n, d, c, attr, lbl) => { const why = lack(c); return `<div class="it" style="--c:${col}"><div class="big">${svgI(ic, 76)}</div><b>${n}</b><p>${d}</p><div class="ft">${costH(c)}<button class="go" ${why ? 'disabled title="' + why + '"' : ''} ${attr}>${lbl}</button></div></div>`; };
@@ -4647,7 +4720,7 @@ const pips = (n, m = 3) => `<span class="pips" role="img" aria-label="Seviye ${n
 function gunTab() { const U = S.wup || []; if (gunSel === null) gunSel = S.weapon || 0; const w = gunSel, u = U[w] || [0, 0, 0, 0], op = GOPEN(w), P_ = S.parts || 0, SI = ['silah', 'bullet', 'time', 'foe'];
   return `<div class="guns"><div class="glist">` + K.weapons.map((n, i) => `<button data-g="${i}" class="gi${i === w ? ' on' : ''}${GOPEN(i) ? '' : ' lk'}" aria-pressed="${i === w}"><span class="im" style="background-image:url(${GPIC[WN[i]] || ''})"></span><b>${n}</b><small>${GOPEN(i) ? `${(U[i] || [0]).reduce((a, b) => a + b, 0)} / 12` : 'Kilitli'}</small></button>`).join('') + `</div><div class="gun"><div class="big" style="background-image:url(${GPIC[WN[w]] || ''})"><h3>${K.weapons[w]}${op ? '' : `<small>${GLOCK[w]}</small>`}</h3><em>${svgI('parca', 17)}<b>${P_}</b> parça</em></div><div class="mods">` +
     WMN.map(([, n], s) => { const l = u[s] || 0, [e, d] = MODD(w, s), mx = l >= 3, c = l + 1, m = 60 * c, why = !op ? 'Silah kilitli' : P_ < c ? 'Yeterli parça yok' : S.money < m ? 'Paran yetmiyor' : ''; return `<div class="md${mx ? ' mx' : ''}">${svgI(SI[s], 22)}<div class="t"><b>${n}${pips(l)}</b><span><u>${e}</u> ${d}</span></div>${mx ? '<div class="done">Son seviye</div>' : `<div class="cost"><i class="${P_ < c ? 'no' : ''}" style="color:#ffc27a" title="Parça">${svgI('parca', 15)}${c}</i><i class="${S.money < m ? 'no' : ''}" style="color:${RC.coin}" title="Para">${svgI('coin', 15)}${m}</i></div><button class="go" data-x="mod:${w}:${s}" ${why ? `disabled title="${why}"` : ''}>Tak</button>`}</div>`; }).join('') + `</div><p class="note">Parça bulmak için: seçkin düşmanları öldür, sinyal kulesi ele geçir, meteora git, düşman üssü yık.</p></div></div>`; }
-const FNX = { savas: ['ateskes', 'Ateşkes iste', '4 dakika boyunca saldırmazlar.', { coin: 100 }, 10], ateskes: ['baris', 'Barış anlaş', 'Saldırılar çok azalır, ticaret kârlı olur.', { coin: 250 }, 35], baris: ['ittifak', 'İttifak kur', 'Geceleri senin için savaşa katılırlar.', { hucre: 3 }, 65] };
+const FNX = { savas: ['ateskes', 'Ateşkes iste', '4 dakika boyunca kimse kimseye vuramaz.', { coin: 100 }, 10], ateskes: ['baris', 'Barış anlaş', 'Süresiz: kimse kimseye vuramaz, ticaret kârlı olur.', { coin: 250 }, 35], baris: ['ittifak', 'İttifak kur', 'Geceleri senin için savaşa katılırlar.', { hucre: 3 }, 65] };
 function drawCmd() {
   if (!cmdOpen) return; const R = S.res, lv = S.lv, sc = cmdEl.querySelector('.body')?.scrollTop || 0, same = cmdEl.dataset.t === cmdTab; cmdEl.dataset.t = cmdTab;
   const tabs = [['robot', 'Robotlar', 'robot'], ['silah', 'Silahlar', 'silah'], ['uret', 'Üretim', 'uret'], ['dip', 'Diplomasi', 'dip'], ['tuc', 'Tüccar', 'tuc'], ['gorev', 'Görevler', 'gorev'], ['ayar', 'Ayarlar', 'ayar']];
@@ -4655,10 +4728,10 @@ function drawCmd() {
   if (cmdTab === 'robot') h += `<div class="war"><div class="ords">` + ORD.map(([o, n, d]) => `<button class="ord${S.order === o ? ' on' : ''}" data-o="${o}" aria-pressed="${S.order === o}"><div class="pic">${OPIC[o]}</div><div class="tx"><b>${n}${S.order === o ? '<small>Şu anki emir</small>' : ''}</b><span>${d}</span></div></button>`).join('') + `</div><div class="map"><canvas></canvas><div class="crew"></div></div></div>`;
   if (cmdTab === 'silah') h += gunTab();
   if (cmdTab === 'uret') { const dc = 1 - .2 * lv.gemi_atolye, f = (n) => Math.max(1, Math.floor(n * dc)); h += `<p class="note">Cevherini savaşta işine yarayacak eşyaya çevir.${lv.gemi_atolye ? ' Gemi atölyesi sayesinde indirimli üretiyorsun.' : ''}</p><div class="grid">` + item('tamir', '#7fe39a', 'Onarım kiti', 'Çekirdeğin canını %30 yeniler ve seni iyileştirir.', { demir: f(8) }, 'data-c="tamir"', 'Üret') + item('bullet', '#ffd98a', 'Özel cephane', '60 saniye boyunca silahların daha güçlü vurur.', { demir: f(6), kristal: f(4) }, 'data-c="cephane"', 'Üret') + item('time', '#5ad8ff', 'Acil durum paketi', 'Bütün yeteneklerin bekleme süresini hemen sıfırlar.', { demir: 10, hucre: 1 }, 'data-c="bomba"', 'Üret') + '</div>'; }
-  if (cmdTab === 'dip') h += `<p class="note">İtibar arttıkça daha iyi anlaşma yapılır. Anlaştığın tarafın üssüne saldırırsan ihanet sayılır ve intikam baskını gelir.</p><div class="facs">` + Object.entries(K.facs).map(([f, n]) => { const s = S.fs[f], m = s.mode, st = s.stand | 0, A = (a) => `data-d="${a}:${f}"`, md = ['savas', 'ateskes', 'baris', 'ittifak'], mi = md.indexOf(m), nx = FNX[m], war = m === 'savas';
+  if (cmdTab === 'dip') h += `<p class="note">İtibar arttıkça daha iyi anlaşma yapılır. Antlaşma sürerken iki taraf birbirine vuramaz. Antlaşmayı bozarsan intikam baskını gelir.</p><div class="facs">` + Object.entries(K.facs).map(([f, n]) => { const s = S.fs[f], m = s.mode, st = s.stand | 0, A = (a) => `data-d="${a}:${f}"`, md = ['savas', 'ateskes', 'baris', 'ittifak'], mi = md.indexOf(m), nx = FNX[m], war = m === 'savas';
     return `<div class="fc" style="--c:${FACC[f]}"><header>${svgI(FICO[f], 34)}<div><h3>${n}</h3><span>İtibar ${st} / 100${m === 'ateskes' ? ` · ateşkes ${Math.ceil(s.t)} sn` : ''}${s.weak ? ' · lideri zayıf' : ''}</span></div></header><div class="steps">${['Savaş', 'Ateşkes', 'Barış', 'İttifak'].map((t, i) => `<i class="${i === mi ? 'on' : i < mi ? 'dn' : ''}">${t}</i>`).join('')}</div><div class="rep"><u style="width:${clamp(st, 0, 100)}%"></u>${[10, 35, 65].map(v => `<em style="left:${v}%"></em>`).join('')}</div>` +
       (nx ? fline('dip', nx[1], nx[2], nx[3], st < nx[4] ? `İtibar en az ${nx[4]} olmalı` : lack(nx[3]), A(nx[0]), '', ' nx') : `<div class="ln nx">${svgI('dip', 20)}<div class="t"><b>Müttefiksiniz</b><span>Geceleri senin için savaşa katılıyorlar.</span></div></div>`) + fline('elci', 'Elçi gönder', 'İtibar +8', { coin: 40 }, lack({ coin: 40 }), A('elci')) + fline('hediye', 'Hediye ver', 'İtibar +14', { demir: 10, kristal: 2 }, lack({ demir: 10, kristal: 2 }), A('hediye')) +
-      fline('sat', 'Demir sat', `Karşılığı ${m === 'ateskes' ? 50 : 70} para`, { demir: 10 }, war ? 'Savaşta ticaret yapılmaz' : lack({ demir: 10 }), A('sat')) + fline('al', 'Enerji hücresi al', '1 enerji hücresi', { coin: 90 }, war ? 'Savaşta ticaret yapılmaz' : st < 20 ? 'İtibar en az 20 olmalı' : lack({ coin: 90 }), A('al')) + '</div>'; }).join('') + '</div>';
+      fline('sat', 'Demir sat', `Karşılığı ${m === 'ateskes' ? 50 : 70} para`, { demir: 10 }, war ? 'Savaşta ticaret yapılmaz' : lack({ demir: 10 }), A('sat')) + fline('al', 'Enerji hücresi al', '1 enerji hücresi', { coin: 90 }, war ? 'Savaşta ticaret yapılmaz' : st < 20 ? 'İtibar en az 20 olmalı' : lack({ coin: 90 }), A('al')) + (war ? '' : fline('foe', 'Antlaşmayı boz', 'Savaş başlar, itibar -40', {}, '', A('boz'))) + '</div>'; }).join('') + '</div>';
   if (cmdTab === 'tuc') h += S.merchant ? '<p class="note">Gezgin tüccar gemide. Bir sonraki gece başlayınca gider.</p><div class="grid">' + [['hucre', '#d58cff', '3 enerji hücresi', 'Nadir kaynak, üst yükseltmeler için gerekir.', 150], ['foe', '#ff9a86', 'Zırh kiti', 'Kalıcı +%10 hasar.', 200], ['pati', '#ffd66b', 'Evcil hayvan', 'Rastgele bir dost. Her biri ayrı güç verir.', 250], ['tamir', '#7fe39a', 'Tam onarım', 'Çekirdek ve sen tamamen iyileşirsiniz.', 100]].map(([ic, c, n, d, p], i) => item(ic, c, n, d, { coin: p }, `data-m="${i}"`, 'Satın al')).join('') + '</div>' : `<div class="empty">${svgI('tuc', 72)}<b>Tüccar şu an yolda</b>Çift sayılı gecelerin sabahında gemiye uğrar.<br>Sıradaki geliş: gece ${S.wave + (S.wave % 2 ? 1 : 2)} bitince.</div>`;
   if (cmdTab === 'gorev') { const ac = Object.entries(K.ach); h += '<h4>Günlük görevler</h4>' + S.quests.map(q => `<div class="q ${q.done ? 'dn' : ''}"><div class="t"><b>${q.name}<small>${q.done ? 'Tamamlandı' : q.got + ' / ' + q.n}</small></b><div class="bar"><u style="width:${q.done ? 100 : clamp(q.got / q.n * 100, 0, 100)}%"></u></div></div><div class="cost"><i style="color:${RC.coin}">${svgI('coin', 15)}${q.reward}</i><i style="color:${RC.hucre}">${svgI('hucre', 15)}1</i></div></div>`).join('') + `<h4>Başarımlar<small>${S.ach.length} / ${ac.length}</small></h4><div class="ach">` + ac.map(([k, n]) => `<div class="${S.ach.includes(k) ? 'dn' : ''}">${svgI('kupa', 18)}${n}</div>`).join('') + '</div>'; }
   if (cmdTab === 'ayar') { const sr = (n, v, a, mx = 1, mn = 0, d = '') => `<label class="set"><span>${n}${d ? `<small>${d}</small>` : ''}</span><input type="range" min="${mn}" max="${mx}" step=".05" value="${v}" ${a}><output>%${Math.round(v * 100)}</output></label>`; h += '<div class="sets">' + [['master', 'Genel ses'], ['sfx', 'Efektler'], ['music', 'Müzik'], ['amb', 'Ortam'], ['voice', 'Arkadaşların sesi']].map(([k, n]) => sr(n, AUD.vol[k] ?? 1, `data-v="${k}"`)).join('') + sr('Fare hassasiyeti', +localStorage.getItem('cs_sens') || 1, 'data-s="1"', 3, .05, 'Nişan alırken kendiliğinden düşer.') + `<div class="set"><span>Grafik kalitesi</span><div class="sg">${['Düşük', 'Orta', 'Yüksek', 'Ultra'].map((n, i) => `<button data-q="${i}" class="${quality === i ? 'on' : ''}">${n}</button>`).join('')}</div></div><label class="set"><span>Co-op adın<small>Arkadaşların bu adı görür.</small></span><input id="cname" maxlength="14" placeholder="Oyuncu"></label><div class="set"><span>Robot rengin<small>Co-op oyununda arkadaşların seni bu renkte görür.</small></span><div class="pal">${PAL.map((q, i) => `<button data-col="${i}" class="${i === COLI ? 'on' : ''}" style="--c:${q[1]}" aria-label="${q[0]}" title="${q[0]}"></button>`).join('')}</div></div></div>`; }
@@ -4681,7 +4754,7 @@ function cmdLive() {
   const cv = cmdEl.querySelector('.map canvas'); if (!cv) return; const cr = cmdEl.querySelector('.crew'), tn = S.tp.length; cr.innerHTML = [['robot', '#7fe39a', S.rob.length, 'robot'], ['kaz', '#ffab4a', S.miners_n, 'madenci'], ['drone', '#5ad8ff', S.dr.length, 'dron'], ['taret', '#e9dc8a', tn, 'taret']].map(([i, c, n, t]) => `<i style="color:${c}">${svgI(i, 17)}<span style="color:rgba(224,236,244,.8)"><b>${n}</b> ${t}</span></i>`).join('');
   const dp = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w) return; if (cv.width !== (w * dp | 0)) { cv.width = w * dp | 0; cv.height = h * dp | 0; } const x = cv.getContext('2d'), t = performance.now() / 1000; x.setTransform(dp, 0, 0, dp, 0, 0);
   // görünen alan: üs, sen ve birlikler sığsın
-  const P = S.loc === 'maden' ? K.MINE_ENTRANCE : [S.px, S.pz]; let m = 62; for (const q of [P, ...S.rob, ...(S.pl || []).map(p => [p[2], p[3]]), ...(S.order === 'saldir' && S.loc === 'yuzey' ? S.en.slice(0, 40).map(e => [e[2], e[3]]) : [])]) m = Math.max(m, q[0] + 14, q[1] + 14); m = Math.min(m, 212); CMAP.m = CMAP.m ? lerp(CMAP.m, m, .12) : m; const sc = Math.min(w, h - 34) / (CMAP.m + 20), ox = 18 * sc + Math.max(0, (w - (CMAP.m + 20) * sc) / 2) * .3, oz = 18 * sc, X = (v) => ox + v * sc, Y = (v) => oz + v * sc;
+  const P = S.loc === 'maden' ? K.MINE_ENTRANCE : [S.px, S.pz]; let m = 62; for (const q of [P, ...S.rob, ...(S.pl || []).map(p => [p[2], p[3]]), ...((S.order === 'saldir' || S.order === 'oto') && S.loc === 'yuzey' ? S.en.slice(0, 40).map(e => [e[2], e[3]]) : [])]) m = Math.max(m, q[0] + 14, q[1] + 14); m = Math.min(m, 212); CMAP.m = CMAP.m ? lerp(CMAP.m, m, .12) : m; const sc = Math.min(w, h - 34) / (CMAP.m + 20), ox = 18 * sc + Math.max(0, (w - (CMAP.m + 20) * sc) / 2) * .3, oz = 18 * sc, X = (v) => ox + v * sc, Y = (v) => oz + v * sc;
   const c = CMAP.w === S.world ? CMAP.c : cmapBase(); x.fillStyle = '#0b1218'; x.fillRect(0, 0, w, h); x.imageSmoothingEnabled = true; x.drawImage(c, X(CMAP.a), Y(CMAP.a), (CMAP.b - CMAP.a) * sc, (CMAP.b - CMAP.a) * sc); if (S.phase === 'gece') { x.fillStyle = 'rgba(8,14,38,.44)'; x.fillRect(0, 0, w, h); }
   x.strokeStyle = 'rgba(255,255,255,.055)'; x.lineWidth = 1; x.beginPath(); for (let g = 0; g < 220; g += 20) { x.moveTo(X(g), 0); x.lineTo(X(g), h); x.moveTo(0, Y(g)); x.lineTo(w, Y(g)); } x.stroke();
   const line = (a, b, co) => { x.strokeStyle = co; x.lineWidth = 1.6; x.setLineDash([4, 5]); x.lineDashOffset = -t * 14; x.beginPath(); x.moveTo(X(a[0]), Y(a[1])); x.lineTo(X(b[0]), Y(b[1])); x.stroke(); x.setLineDash([]); }, lab = (s, a, b, co) => { x.font = `600 12px ${FONT}`; x.textAlign = 'center'; x.lineWidth = 3.5; x.strokeStyle = 'rgba(6,10,14,.85)'; x.lineJoin = 'round'; x.strokeText(s, a, b); x.fillStyle = co; x.fillText(s, a, b); };
@@ -4689,7 +4762,7 @@ function cmdLive() {
   for (const p of S.tp) { x.fillStyle = '#e9dc8a'; x.fillRect(X(p[0]) - 2.5, Y(p[1]) - 2.5, 5, 5); }
   for (const o of S.out) { const a = X(o[0]), b = Y(o[1]); if (a > w + 10 || b > h) continue; x.fillStyle = o[3] ? FACC[o[4]] || '#ff8c78' : '#56616a'; x.beginPath(); x.moveTo(a, b - 9); x.lineTo(a + 8, b - 4); x.lineTo(a + 8, b + 5); x.lineTo(a, b + 10); x.lineTo(a - 8, b + 5); x.lineTo(a - 8, b - 4); x.fill(); if (o[3]) { x.font = `700 10px ${FONT}`; x.textAlign = 'center'; x.fillStyle = '#0b1218'; x.fillText((o[2] | 0) + 1, a, b + 4); } }
   const E = S.loc === 'yuzey' ? S.en.filter(e => !e[7]) : [], near = (r) => { let q = null, d = 1e9; for (const e of E) { const k = Math.hypot(e[2] - r[0], e[3] - r[1]); if (k < d) { d = k; q = e; } } return q; };
-  if (S.order === 'savun') { x.strokeStyle = 'rgba(127,227,154,.8)'; x.setLineDash([5, 6]); x.lineDashOffset = -t * 10; x.beginPath(); x.arc(X(0), Y(0), Math.max(24, 11 * sc), 0, 7); x.stroke(); x.setLineDash([]); } else if (S.order === 'takip') for (const r of S.rob) line(r, P, 'rgba(127,227,154,.6)'); else if (S.order === 'saldir') for (const r of S.rob) { const e = near(r); if (e) line(r, [e[2], e[3]], 'rgba(255,110,90,.7)'); } else line([0, 0], K.MINE_ENTRANCE, 'rgba(255,171,74,.8)');
+  const od = S.order === 'oto' ? (S.phase === 'gece' ? 'savun' : 'saldir') : S.order; if (od === 'savun') { x.strokeStyle = 'rgba(127,227,154,.8)'; x.setLineDash([5, 6]); x.lineDashOffset = -t * 10; x.beginPath(); x.arc(X(0), Y(0), Math.max(24, 11 * sc), 0, 7); x.stroke(); x.setLineDash([]); } else if (od === 'takip') for (const r of S.rob) line(r, P, 'rgba(127,227,154,.6)'); else if (od === 'saldir') for (const r of S.rob) { const e = near(r); if (e) line(r, [e[2], e[3]], 'rgba(255,110,90,.7)'); } else line([0, 0], K.MINE_ENTRANCE, 'rgba(255,171,74,.8)');
   { const a = X(K.MINE_ENTRANCE[0]), b = Y(K.MINE_ENTRANCE[1]); x.fillStyle = '#ffab4a'; x.beginPath(); x.arc(a, b, 5, 0, 7); x.fill(); lab('Maden', Math.max(a, 26), b + 18, '#ffcf96'); }
   { const r = Math.max(8, 2.6 * sc), a = X(0), b = Y(0); x.fillStyle = '#5ad8ff'; x.shadowColor = '#5ad8ff'; x.shadowBlur = 12 + 4 * Math.sin(t * 3); x.beginPath(); for (let i = 0; i < 6; i++) x.lineTo(a + r * Math.sin(i * 1.0472), b - r * Math.cos(i * 1.0472)); x.fill(); x.shadowBlur = 0; }
   x.fillStyle = '#ff5a48'; for (const e of E) { const a = X(e[2]), b = Y(e[3]), r = 2.2 + Math.min(4, (e[9] || .6) * 1.6); x.beginPath(); x.moveTo(a, b - r); x.lineTo(a + r, b); x.lineTo(a, b + r); x.lineTo(a - r, b); x.fill(); }
@@ -4774,7 +4847,7 @@ function drawHud() {
  } }
     // nişangâh
     { const mv = (keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD) ? 1 : 0; G.spread = lerp(G.spread || 0, mv * 5 + G.recoil * 14 + (mouseDown ? 4 : 0), .25);
-      let on = false; if (S.loc === 'yuzey') for (const e of S.en) { const dx = e[2] - S.px, dz = e[3] - S.pz, d = Math.hypot(dx, dz); if (d > 1 && d < 60) { let da = Math.atan2(dz, dx) - G.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < Math.max(.03, (e[9] || .6) / d)) { on = true; break; } } }
+      let on = false; if (S.loc === 'yuzey') for (const e of S.en) { if (S.frd && S.frd.includes(e[0])) continue; const dx = e[2] - S.px, dz = e[3] - S.pz, d = Math.hypot(dx, dz); if (d > 1 && d < 60) { let da = Math.atan2(dz, dx) - G.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) < Math.max(.03, (e[9] || .6) / d)) { on = true; break; } } }
       const col = G.headId ? '#ff2d1a' : on ? '#ff5a46' : '#e8fbff', wp = S.weapon, ads = G.ads || 0, gap = (7 + G.spread + (S.run ? 14 : 0) + (S.jy > 0 ? 10 : 0) + (wp === 1 ? 8 : 0)) * (1 - ads * .55), L = wp === 3 ? 4 : 9, y = H / 2;
       const draw = (c, w) => { hx.strokeStyle = c; hx.lineWidth = w; hx.lineCap = 'round';
         if (S.loc !== 'yuzey') { hx.beginPath(); hx.arc(cx, y, 7, 0, 7); hx.stroke(); return; }
@@ -4791,7 +4864,7 @@ function drawHud() {
     hudNight(); hudVitals(); drawAdv(); drawField(); if (S.loc === 'yuzey') hudAmmo(); hudSkills(); hudTeam(HD); flushMarkers(HD); hudHurt(HD);
     let hint = null;
     if (S.loc === 'yuzey') { if (S.near_pc) hint = '[E]  Bilgisayar — yükseltme al' + (S.phase === 'gun' ? '  /  geceyi erken başlat' : '');
-      else if (S.phase === 'gun' && Math.hypot(S.px - K.MINE_ENTRANCE[0], S.pz - K.MINE_ENTRANCE[1]) < K.USE_DIST) hint = '[E]  Madene in'; }
+      else if (S.phase === 'gun' && Math.hypot(S.px - K.MINE_ENTRANCE[0], S.pz - K.MINE_ENTRANCE[1]) < K.USE_DIST) hint = '[E]  Madene in'; else { const p = S.wild.find(q => Math.hypot(q[0] - S.px, q[1] - S.pz) < 4); if (p && p.length > 5) hint = p[5] > 0 ? `[E]  Sakinleştir (${p[3]}/3)` : 'Kaçıyor, yorulunca yaklaş'; } }
     else if (S.depth < 3 && Math.hypot(S.px - K.SHAFT[0], S.pz - K.SHAFT[1]) < K.USE_DIST + 1.5) hint = `[E]  Daha derine in (Kat ${S.depth + 1}/3 · daha çok cevher, daha çok canavar)`;
     else if (Math.hypot(S.px - K.MINE_START[0], S.pz - K.MINE_START[1]) < K.USE_DIST) hint = S.depth > 1 ? `[E]  Bir üst kata çık (Kat ${S.depth - 1}/3)` : '[E]  Yukarı çık';
     if (hint && !keys.Tab) { hx.font = `600 18px ${FONT}`; const w = hx.measureText(hint).width + 36; plate(cx - w / 2, H * .62 - 8, w, 38, 12); T(hint, cx, H * .62 + 1, 18, '#fff', { align: 'center', shadow: false }); }
@@ -4896,7 +4969,7 @@ addEventListener('keydown', (e) => {
   if (NET.sayOpen && !G.shop) { const n = +k.slice(5); if (k.startsWith('Digit') && n >= 1 && n <= SAYS.length) netSay(n - 1); NET.sayOpen = false; if (k.startsWith('Digit') || k === 'KeyH') return; }
   if (k === 'CapsLock') { voTalk(true); return; } if (k === 'KeyH' && !G.shop) { if (coopOn()) NET.sayOpen = true; else toast('Hazır mesajlar co-op oyununda çalışır', 2); return; } if (k === 'KeyP' && !G.shop) { netMark(); return; }
   if (G.shop) { if (cmdOpen && (k === 'KeyC' || k === 'KeyE')) closeCmd(); else if (k === 'KeyE' && !cmdOpen) closeShop(); return; }
-  if (k === 'Digit6') pending.weapon = 5; if (k === 'Digit7') pending.weapon = 6; if (k === 'Digit8') pending.weapon = 7; if (k === 'KeyN') pending.ability = 9; if (k === 'Digit4') pending.weapon = 3; if (k === 'Digit5') pending.weapon = 4; if (k === 'KeyC') openCmd(); if (k === 'KeyK') pending.cmd = 'kit'; if (k === 'KeyL') portMate(); if (k === 'KeyX') pending.ability = 5; if (k === 'KeyZ') pending.ability = 6; if (k === 'KeyY') pending.place = 'mayin'; if (k === 'KeyR') pending.reload = true; if (k === 'KeyT') pending.hook = true; if (k === 'KeyO') { pending.order = K.orders[(K.orders.indexOf(S.order) + 1) % 4]; toast('Robot emri: ' + pending.order.toUpperCase(), 1.5); } if (k === 'F12') { document.body.classList.toggle('photo'); hudOff = !hudOff; }
+  if (k === 'Digit6') pending.weapon = 5; if (k === 'Digit7') pending.weapon = 6; if (k === 'Digit8') pending.weapon = 7; if (k === 'KeyN') pending.ability = 9; if (k === 'Digit4') pending.weapon = 3; if (k === 'Digit5') pending.weapon = 4; if (k === 'KeyC') openCmd(); if (k === 'KeyK') pending.cmd = 'kit'; if (k === 'KeyL') portMate(); if (k === 'KeyX') pending.ability = 5; if (k === 'KeyZ') pending.ability = 6; if (k === 'KeyY') pending.place = 'mayin'; if (k === 'KeyR') pending.reload = true; if (k === 'KeyT') pending.hook = true; if (k === 'KeyO') { pending.order = K.orders[(K.orders.indexOf(S.order) + 1) % K.orders.length]; toast('Robot emri: ' + (ORD.find(o => o[0] === pending.order) || [0, pending.order])[1], 1.5); } if (k === 'F12') { document.body.classList.toggle('photo'); hudOff = !hudOff; }
   if (k === 'Digit1') pending.weapon = 0; if (k === 'Digit2') pending.weapon = 1; if (k === 'Digit3') pending.weapon = 2;
   if (k === 'ShiftLeft' || k === 'ShiftRight') G.shT = performance.now(); if (k === 'Space') pending.jump = true; if (k === 'KeyQ') pending.ability = 2; if (k === 'KeyF') pending.ability = 3; if (k === 'KeyG') pending.ability = 4;
   if (k === 'KeyB') pending.place = 'duvar'; if (k === 'KeyV') pending.melee = true; if (k === 'KeyJ') pending.place = 'diken';
@@ -5049,7 +5122,7 @@ async function boot() {
     { const o = (new URLSearchParams(location.search).get('oda') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 6); if (o) { $('codein').value = o.toUpperCase(); netJoin(o); } }   // davet bağlantısı
   } catch (e) { setMsg('Hata: ' + e.message); console.error(e); }
 }
-window.__G = G; window.__dbg = { THREE, WP, buddy, bake, PCOL3, VO, AVS, W2, TH, setCol, HURTS, MK, fx: (x, z, R) => explosion(x, z, R), enterMine: () => { setP('use', 1); }, ps: (...a) => pyStep(...a), NET, pyJoin: () => pyJoin(), setP: (k, v) => { pending[k] = v; }, get S() { return S; }, FX, pools, scene, camera, renderer, startGame, setQuality, openShop, closeShop, keys, pending };
+window.__G = G; window.__dbg = { drawSort, THREE, WP, buddy, bake, PCOL3, VO, AVS, W2, TH, setCol, HURTS, MK, fx: (x, z, R) => explosion(x, z, R), enterMine: () => { setP('use', 1); }, ps: (...a) => pyStep(...a), NET, pyJoin: () => pyJoin(), setP: (k, v) => { pending[k] = v; }, get S() { return S; }, FX, pools, scene, camera, renderer, startGame, setQuality, openShop, closeShop, keys, pending };
 boot();
 
 window.__gal = (ks, x0, z0, yaw, gap = 2.6, lod = 0) => { const c = Math.cos(yaw), sn = Math.sin(yaw); let o = -(ks.length - 1) / 2 * gap; window.__galG?.removeFromParent(); const R = window.__galG = new THREE.Group(); surface.add(R); for (const k of ks) { const root = new THREE.Group(), m = lod ? { g: simple(k) } : spawnModel(k); root.add(m.g); const x = x0 - sn * o, z = z0 + c * o; root.position.set(x, TH(x, z), z); root.rotation.y = -(yaw + Math.PI) + .45; if (lod) m.g.children[1].visible = false; else animEnemy({ m, kind: k, phase: .9, id: 1, shield: 1 }, .5); R.add(root); o += gap; } return ks.length; };
