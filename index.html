@@ -2904,16 +2904,18 @@ function sfx(name, x, z) {
 }
 // ---- ortam sesi
 function startAmbience() {
-  const mk = (f, q, type) => { const s = AC.createBufferSource(); s.buffer = AUD.noise; s.loop = true; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = AC.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(AUD.bAmb); s.start(); return { f: fl, g }; };
-  AUD.wind = mk(420, .7, 'bandpass'); AUD.hum = mk(90, 4, 'bandpass'); AUD.cavea = mk(1800, 6, 'bandpass');
-  const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = .13; lg.gain.value = 180; lfo.connect(lg); lg.connect(AUD.wind.f.frequency); lfo.start();
+  // pes, yumuşak esinti: 12 sn'lik kahverengi gürültü, uçları birbirine karışır (döngü tıkırtısı yok)
+  const sr = AC.sampleRate, N = sr * 12, X = sr, bb = AC.createBuffer(2, N, sr); for (let c = 0; c < 2; c++) { const d = bb.getChannelData(c), r = new Float32Array(N + X); let v = 0, e = 0; for (let i = 0; i < N + X; i++) { v = v * .985 + (Math.random() * 2 - 1) * .1; r[i] = v; e += v * v; } e = .25 / Math.sqrt(e / (N + X)); for (let i = 0; i < N; i++) { const k = i / X; d[i] = e * (i < X ? r[i] * Math.sqrt(k) + r[N + i] * Math.sqrt(1 - k) : r[i]); } }
+  const mk = (f, q, type, buf) => { const s = AC.createBufferSource(); s.buffer = buf; s.loop = true; const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = AC.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(AUD.bAmb); s.start(); return { f: fl, g }; };
+  AUD.wind = mk(300, .3, 'lowpass', bb); AUD.hum = mk(90, 1, 'lowpass', bb);
 }
 function audioTick(dt, S_, G_) {
   if (!AUD.ready || !S_) return; const t = AC.currentTime;
   AUD.mood.night = S_.phase === 'gece'; AUD.mood.cave = S_.loc === 'maden'; AUD.mood.boss = S_.en.some(e => e[1] === 'boss' || e[1] === 'lider'); AUD.mood.danger = clamp(S_.en.length / 25, 0, 1);
   AUD.listen.x = S_.px; AUD.listen.z = S_.pz; AUD.listen.yaw = G_.yaw;
-  AUD.wind.g.gain.setTargetAtTime(AUD.mood.cave ? .05 : (AUD.mood.night ? .55 : .3) * (S_.mod === 'sis' ? 1.4 : 1), t, .5);
-  AUD.hum.g.gain.setTargetAtTime(AUD.mood.cave ? .7 : .18, t, .5); AUD.cavea.g.gain.setTargetAtTime(AUD.mood.cave && Math.random() < .02 ? .5 : 0, t, .02);
+  const gust = .6 + .4 * Math.sin(t * .11) * Math.sin(t * .047 + 1);   // ağır ağır artıp azalan esinti
+  AUD.wind.g.gain.setTargetAtTime(AUD.mood.cave ? 0 : (AUD.mood.night ? .16 : .12) * gust, t, 1.5);
+  AUD.hum.g.gain.setTargetAtTime(AUD.mood.cave ? .22 : 0, t, 1.5);
   if (S_.chp / S_.cmax < .3 && S_.phase === 'gece') { AUD.alarmT = (AUD.alarmT || 0) - dt; if (AUD.alarmT <= 0) { AUD.alarmT = 1.2; sfx('alarm'); } }
 }
 // ---- müzik (üretken): gündüz sakin arpej, gece nabız + davul, boss'ta ağır
@@ -2926,7 +2928,7 @@ function startMusic() {
     while (AUD.next < AC.currentTime + .4) {
       const t = AUD.next, i = AUD.step++, bar = Math.floor(i / 16) % 4, r = root[bar] - (night ? 12 : 0), c = ch[bar];
       const note = (m, d, g, type, lp) => { const o = AC.createOscillator(), gn = AC.createGain(), f = AC.createBiquadFilter(); o.type = type; o.frequency.value = mf(m); f.type = 'lowpass'; f.frequency.value = lp; gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(g, t + .02); gn.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(f); f.connect(gn); gn.connect(AUD.bMus); o.start(t); o.stop(t + d + .05); };
-      if (i % 16 === 0) for (const k of c) { note(r + 12 + k, sd * 14, night ? .07 : .09, 'sawtooth', night ? 700 : 1100); note(r + 12 + k + .08, sd * 14, .05, 'triangle', 900); }
+      if (i % 16 === 0) for (const k of c) { note(r + 12 + k, sd * 14, .06, 'triangle', night ? 700 : 1100); note(r + 12 + k + .08, sd * 14, .05, 'triangle', 900); }
       if (!cave) { if (!night && i % 2 === 0) note(r + 24 + c[(i / 2 | 0) % 3], sd * 1.6, .06, 'triangle', 2500);
         if (night) { if (i % 2 === 0) note(r, sd * 1.4, boss ? .22 : .15, 'sawtooth', 380); if (i % 4 === 2 && AUD.mood.danger > .2) note(r + 24 + c[(i / 4 | 0) % 3], sd * 1.2, .045, 'square', 2200);
           if (i % 8 === 0 || (boss && i % 4 === 0)) { const k = AC.createOscillator(), kg = AC.createGain(); k.frequency.setValueAtTime(130, t); k.frequency.exponentialRampToValueAtTime(40, t + .15); kg.gain.setValueAtTime(.5, t); kg.gain.exponentialRampToValueAtTime(.0001, t + .18); k.connect(kg); kg.connect(AUD.bMus); k.start(t); k.stop(t + .2); }
